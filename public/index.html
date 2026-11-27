@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#FBF5EC">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Рецептура">
+  <meta name="description" content="Рецептура — добрые и понятные рецепты для Надежды Аришиной">
+  <title>Рецептура</title>
+  <link rel="manifest" href="/manifest.webmanifest">
+  <link rel="apple-touch-icon" href="/icon.png">
+  <link rel="icon" href="/icon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/vendor/fontawesome/all.min.css">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div class="app">
+    <header class="topbar glass">
+      <div class="brand-mark"><i class="fa-solid fa-bowl-food" aria-hidden="true"></i></div>
+      <div class="brand-text">
+        <h1>Рецептура</h1>
+        <p>Для Надежды Аришиной</p>
+      </div>
+      <div class="topbar-note"><i class="fa-solid fa-heart" aria-hidden="true"></i></div>
+    </header>
+
+    <main id="view" class="view" aria-live="polite"></main>
+
+    <nav class="tabbar glass" aria-label="Разделы">
+      <button class="tab" type="button" data-tab="recipes" aria-label="Рецепты">
+        <i class="fa-solid fa-book-open" aria-hidden="true"></i>
+        <span>Рецепты</span>
+      </button>
+      <button class="tab" type="button" data-tab="mine" aria-label="Свой рецепт">
+        <i class="fa-solid fa-basket-shopping" aria-hidden="true"></i>
+        <span>Свой рецепт</span>
+      </button>
+      <button class="tab" type="button" data-tab="chat" aria-label="Чат с Поварешкой">
+        <i class="fa-solid fa-comments" aria-hidden="true"></i>
+        <span>Чат</span>
+      </button>
+    </nav>
+  </div>
+
+  <div id="sheet" class="sheet hidden" role="dialog" aria-modal="true" aria-label="Рецепт"></div>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="/products.js"></script>
+  <script src="/app.js"></script>
+</body>
+</html>
