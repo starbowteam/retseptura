@@ -21,6 +21,7 @@ const state = {
   tab: 'recipes',
   meta: { categories: [], total: 0 },
   category: '',
+  recipeMethod: '',
   query: '',
   items: [],
   total: 0,
@@ -43,11 +44,12 @@ const state = {
 };
 
 const FALLBACK_CATEGORIES = ['Все', 'Русская кухня', 'Завтраки', 'Супы', 'Салаты', 'Мясо', 'Выпечка', 'Десерты', 'Рыба', 'Овощи', 'Напитки', 'Основное'];
+const METHOD_LABELS = { pan: 'Сковорода', airfryer: 'Аэрогриль', pot: 'Кастрюля', multicooker: 'Мультиварка' };
 const METHOD_ICONS = { pan: 'fa-fire-burner', airfryer: 'fa-wind', pot: 'fa-kitchen-set', multicooker: 'fa-gear' };
 const METHOD_HINTS = { pan: 'Жарим', airfryer: 'Готовим воздухом', pot: 'Варим', multicooker: 'Томим' };
 const PHASE_LABELS = { prepare: 'Подготовка', cook: 'Готовка', finish: 'Подача' };
 const CATEGORY_ICONS = {
-  'Супы': 'fa-bowl-food', 'Салаты': 'fa-seedling', 'Завтраки': 'fa-egg', 'Выпечка': 'fa-bread',
+  'Супы': 'fa-bowl-food', 'Салаты': 'fa-seedling', 'Завтраки': 'fa-egg', 'Выпечка': 'fa-bread-slice',
   'Десерты': 'fa-cookie-bite', 'Мясо': 'fa-drumstick-bite', 'Рыба': 'fa-fish', 'Овощи': 'fa-carrot',
   'Напитки': 'fa-mug-hot', 'Основное': 'fa-utensils',
 };
@@ -59,7 +61,7 @@ const QUICK_QUESTIONS = [
 ];
 
 function iconFor(recipe) {
-  return CATEGORY_ICONS[recipe?.category] || 'fa-bowl-food';
+  return recipe?.icon || CATEGORY_ICONS[recipe?.category] || 'fa-bowl-food';
 }
 
 function imgError(element) {
@@ -87,9 +89,9 @@ function recipeCard(recipe, badge = '') {
       <div class="card-meta">
         <span><i class="fa-regular fa-clock" aria-hidden="true"></i>${esc(recipe.minutes || '—')} мин</span>
         <span><i class="fa-solid fa-utensils" aria-hidden="true"></i>${esc(recipe.servings || '—')} порц.</span>
-        ${recipe.calories ? `<span><i class="fa-solid fa-fire" aria-hidden="true"></i>${esc(recipe.calories)} ккал</span>` : ''}
+        ${recipe.calories ? `<span><i class="fa-solid fa-fire" aria-hidden="true"></i>${esc(recipe.calories)} ккал на порц.</span>` : ''}
       </div>
-      ${recipe.methodLabel ? `<div class="card-method"><i class="fa-solid ${METHOD_ICONS[recipe.method] || 'fa-utensils'}"></i>${esc(recipe.methodLabel)}</div>` : ''}
+      ${recipe.methodLabel || recipe.method ? `<div class="card-method"><i class="fa-solid ${METHOD_ICONS[recipe.method] || 'fa-utensils'}"></i>${esc(recipe.methodLabel || METHOD_LABELS[recipe.method] || '')}</div>` : ''}
     </div>
   </button>`;
 }
@@ -132,6 +134,10 @@ function renderRecipes() {
     <div class="chips">
       ${categories.map((category) => `<button class="chip ${state.category === category ? 'active' : ''}" type="button" data-action="set-category" data-value="${attr(category)}">${esc(category)}</button>`).join('')}
     </div>
+    <div class="filter-label"><i class="fa-solid ${METHOD_ICONS[state.recipeMethod] || 'fa-kitchen-set'}" aria-hidden="true"></i>Способ готовки</div>
+    <div class="chips chips-small">
+      ${[['', 'Любая посуда'], ...Object.entries(METHOD_LABELS)].map(([id, name]) => `<button class="chip ${state.recipeMethod === id ? 'active' : ''}" type="button" data-action="set-recipe-method" data-value="${attr(id)}">${id ? `<i class="fa-solid ${METHOD_ICONS[id]}" aria-hidden="true"></i>` : ''}${esc(name)}</button>`).join('')}
+    </div>
     <h2 class="section-title">${state.category === 'Избранное' ? 'Избранное' : state.query ? 'Найденные рецепты' : 'Популярные рецепты'}</h2>
     <p class="section-sub">${state.meta.total ? `Всего рецептов: ${state.meta.total}. Нажмите на карточку, чтобы открыть.` : 'Загружаем рецепты…'}</p>
     <div id="recipe-list" class="recipe-grid"></div>
@@ -157,6 +163,7 @@ async function loadRecipes(reset = false) {
         query: state.query,
         category: state.category === 'Русская кухня' || state.category === 'Все' ? '' : state.category,
         cuisine: state.category === 'Русская кухня' ? 'Русская' : '',
+        method: state.recipeMethod,
         offset: state.offset,
         limit: 24,
       });
@@ -208,6 +215,42 @@ function formatQty(item, servings, base) {
   return `${String(value).replace('.', ',')} ${item.unit || ''}`.trim();
 }
 
+function renderTimeSummary() {
+  const recipe = state.detail;
+  if (!recipe) return '';
+  const groups = new Map();
+  (recipe.stepMinutes || []).forEach((minutes, index) => {
+    const phase = recipe.stepPhases?.[index] || 'cook';
+    groups.set(phase, (groups.get(phase) || 0) + (Number(minutes) || 0));
+  });
+  const parts = [...groups.entries()]
+    .filter(([, minutes]) => minutes > 0)
+    .map(([phase, minutes]) => `${PHASE_LABELS[phase] || 'Готовка'} ${minutes} мин`);
+  if (!parts.length) return '';
+  return `<div class="time-summary"><i class="fa-solid fa-clock-four" aria-hidden="true"></i>${esc(parts.join(' · '))}</div>`;
+}
+
+function renderNutrition() {
+  const recipe = state.detail;
+  if (!recipe) return '';
+  const base = recipe.nutrition || {};
+  const factor = Math.max(1, state.detailServings);
+  const value = (key) => base[key] == null || base[key] === '-' ? '—' : Math.round(Number(base[key]) * factor * 10) / 10;
+  const tile = (key, label) => {
+    const number = value(key);
+    return `<div class="nutri"><b>${esc(number)}</b><small>${label}</small></div>`;
+  };
+  const title = $('#nutrition-title');
+  if (title) title.textContent = `КБЖУ на ${factor} порц.`;
+  const note = $('#nutrition-note');
+  if (note) {
+    note.textContent = base.calories != null
+      ? `На одну порцию: ${base.calories} ккал, белки ${base.protein ?? '—'} г, жиры ${base.fat ?? '—'} г, углеводы ${base.carbs ?? '—'} г.`
+      : '';
+  }
+  return tile('calories', 'ккал') + tile('protein', 'белки') + tile('fat', 'жиры') + tile('carbs', 'углеводы');
+}
+
 async function openRecipe(id) {
   try {
     const recipe = await api(`/api/recipe/${encodeURIComponent(id)}`);
@@ -232,14 +275,11 @@ async function openRecipe(id) {
           <span><i class="fa-solid fa-utensils"></i>${esc(recipe.servings || '—')} порций</span>
           <span><i class="fa-solid fa-signal"></i>${esc(recipe.difficulty || 'Просто')}</span>
         </div>
+        ${renderTimeSummary()}
         <div class="block">
-          <h3 class="block-title">${recipe.nutritionBasis === '100g' ? 'КБЖУ на 100 г' : 'КБЖУ на порцию'}</h3>
-          <div class="nutrition">
-            <div class="nutri"><b>${esc(nutrition.calories ?? '—')}</b><small>ккал</small></div>
-            <div class="nutri"><b>${esc(nutrition.protein ?? '—')}</b><small>белки</small></div>
-            <div class="nutri"><b>${esc(nutrition.fat ?? '—')}</b><small>жиры</small></div>
-            <div class="nutri"><b>${esc(nutrition.carbs ?? '—')}</b><small>углеводы</small></div>
-          </div>
+          <h3 class="block-title" id="nutrition-title">КБЖУ на ${state.detailServings} порц.</h3>
+          <div class="nutrition" id="nutrition-values">${renderNutrition()}</div>
+          <p class="nutri-note" id="nutrition-note"></p>
         </div>
         <div class="block">
           <h3 class="block-title">Сколько порций?</h3>
@@ -275,6 +315,8 @@ async function openRecipe(id) {
       </div>
     </div>`;
     $('#sheet').classList.remove('hidden');
+    const nutritionValues = $('#nutrition-values');
+    if (nutritionValues) nutritionValues.innerHTML = renderNutrition();
     document.body.style.overflow = 'hidden';
   } catch (error) {
     toast(error.message);
@@ -530,6 +572,10 @@ document.addEventListener('click', async (event) => {
       $('.section-title').textContent = value === 'Избранное' ? 'Избранное' : state.query ? 'Найденные рецепты' : 'Популярные рецепты';
       loadRecipes(true);
       break;
+    case 'set-recipe-method':
+      state.recipeMethod = value;
+      renderRecipes();
+      break;
     case 'clear-search':
       state.query = '';
       renderRecipes();
@@ -571,6 +617,8 @@ document.addEventListener('click', async (event) => {
         const item = state.detail.ingredients[Number(node.dataset.index)];
         node.textContent = formatQty(item, state.detailServings, state.detail.servings || 4);
       });
+      const values = $('#nutrition-values');
+      if (values) values.innerHTML = renderNutrition();
       break;
     case 'toggle-ing':
       element.classList.toggle('done');
@@ -644,6 +692,8 @@ document.addEventListener('click', async (event) => {
 document.addEventListener('input', (event) => {
   if (event.target.id === 'recipe-search') {
     state.query = event.target.value;
+    const title = $('.section-title');
+    if (title) title.textContent = state.query ? 'Найденные рецепты' : 'Популярные рецепты';
     clearTimeout(window.searchTimer);
     window.searchTimer = setTimeout(() => loadRecipes(true), 280);
   }

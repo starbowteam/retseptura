@@ -1,5 +1,5 @@
 /* Офлайн-оболочка приложения. Рецепты и чат всегда берутся с сервера. */
-const CACHE = 'retseptura-shell-v1';
+const CACHE = 'retseptura-shell-v3';
 const SHELL = [
   '/', '/index.html', '/styles.css', '/app.js', '/products.js',
   '/icon.svg', '/icon.png', '/manifest.webmanifest',

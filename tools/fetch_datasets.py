@@ -143,6 +143,104 @@ def _nae_block(block: dict | None, divisor: float = 1) -> dict | None:
         return None
 
 
+# КБЖУ на 100 г для самых частых продуктов. Значения округлены и нужны только
+# для того, чтобы у каждого рецепта была честная цифра на порцию, а не прочерк.
+NUTRITION_TABLE: list[tuple[str, float, float, float, float]] = [
+    ("яичный желток", 322, 15.9, 26.5, 0.6), ("яичный белок", 52, 10.8, 0.0, 0.7),
+    ("яйцо", 157, 12.7, 11.5, 0.7), ("куриная грудка", 113, 23.6, 1.9, 0.4),
+    ("филе куриное", 113, 23.6, 1.9, 0.4), ("курица", 165, 18.7, 9.6, 0.4),
+    ("индейка", 114, 19.2, 3.7, 0.0), ("утка", 202, 18.3, 13.5, 0.0),
+    ("говядина", 170, 19.0, 10.0, 0.0), ("телятина", 90, 19.0, 1.0, 0.0),
+    ("свинина", 259, 16.0, 21.0, 0.0), ("баранина", 203, 16.0, 15.0, 0.0),
+    ("фарш", 200, 17.0, 14.0, 0.0), ("ребра", 290, 15.0, 25.0, 0.0),
+    ("рулька", 240, 16.0, 19.0, 0.0), ("печень", 109, 18.0, 3.3, 0.3),
+    ("колбаса", 260, 12.0, 23.0, 2.0), ("сосиск", 240, 11.0, 21.0, 2.0),
+    ("бекон", 417, 13.0, 40.0, 0.5), ("ветчина", 209, 16.0, 15.0, 1.0),
+    ("лосось", 208, 20.0, 13.0, 0.0), ("форель", 168, 20.0, 9.0, 0.0),
+    ("треска", 72, 16.0, 0.8, 0.0), ("судак", 84, 17.0, 1.1, 0.0),
+    ("щука", 79, 17.0, 1.0, 0.0), ("сельдь", 169, 17.0, 11.0, 0.0),
+    ("тунец", 132, 23.0, 4.0, 0.0), ("креветк", 97, 21.0, 1.0, 0.5),
+    ("кальмар", 92, 18.0, 1.0, 0.0), ("миди", 86, 12.0, 2.0, 3.0),
+    ("рыба", 125, 17.0, 6.0, 0.0), ("икра", 250, 28.0, 15.0, 0.0),
+    ("молоко", 60, 3.0, 3.2, 4.7), ("сливки", 206, 2.4, 20.0, 3.0),
+    ("сметана", 206, 3.0, 20.0, 3.0), ("йогурт", 66, 4.0, 3.0, 5.0),
+    ("кефир", 53, 3.0, 3.0, 4.0), ("ряженка", 86, 3.0, 4.0, 8.0),
+    ("творог", 121, 16.0, 5.0, 2.0), ("сыр пармезан", 392, 36.0, 26.0, 3.2),
+    ("сыр моцарелла", 280, 22.0, 20.0, 1.0), ("сыр", 270, 22.0, 19.0, 1.5),
+    ("брынза", 264, 20.0, 20.0, 1.0), ("сгущен", 320, 7.0, 8.0, 56.0),
+    ("масло сливочное", 748, 0.5, 82.5, 0.8), ("сливочное масло", 748, 0.5, 82.5, 0.8),
+    ("масло растительное", 899, 0.0, 99.9, 0.0), ("масло оливковое", 899, 0.0, 99.9, 0.0),
+    ("масло", 820, 0.0, 91.0, 0.0), ("майонез", 680, 2.0, 75.0, 3.0),
+    ("горчица", 66, 4.4, 1.9, 6.9), ("кетчуп", 96, 1.0, 1.0, 20.0),
+    ("соевый соус", 53, 8.0, 0.6, 4.0), ("уксус", 20, 0.0, 0.0, 5.0),
+    ("картоф", 77, 2.0, 0.4, 17.0), ("морков", 41, 0.9, 0.2, 9.0),
+    ("свекл", 40, 1.5, 0.2, 9.0), ("лук", 41, 1.1, 0.1, 9.0),
+    ("чеснок", 149, 6.5, 0.5, 30.0), ("капуста", 28, 1.3, 0.1, 5.4),
+    ("помидор", 20, 1.1, 0.2, 4.0), ("томатная паста", 82, 4.0, 0.5, 16.0),
+    ("огурц", 14, 0.8, 0.1, 2.8), ("кабач", 24, 0.6, 0.3, 5.0),
+    ("баклажан", 24, 1.2, 0.1, 5.0), ("тыкв", 26, 1.0, 0.1, 6.0),
+    ("шампиньон", 27, 2.6, 0.3, 3.0), ("гриб", 25, 2.5, 0.3, 3.0),
+    ("перец болгар", 27, 1.0, 0.2, 5.0), ("перец остр", 40, 1.0, 0.4, 9.0),
+    ("горох", 81, 5.0, 0.4, 14.0), ("фасоль", 102, 7.0, 0.5, 18.0),
+    ("кукуруз", 96, 3.5, 1.5, 19.0), ("спарж", 20, 2.2, 0.1, 3.0),
+    ("сельдерей", 32, 0.7, 0.3, 7.0), ("шпинат", 23, 2.9, 0.4, 2.0),
+    ("салат", 15, 1.2, 0.2, 2.0), ("редис", 16, 1.2, 0.1, 2.8),
+    ("реп", 28, 0.9, 0.1, 6.0), ("порей", 43, 1.2, 0.3, 9.0),
+    ("оливк", 145, 1.0, 15.0, 4.0), ("маслин", 145, 1.0, 15.0, 4.0),
+    ("броккол", 34, 2.8, 0.4, 6.0), ("цветн капуст", 30, 2.5, 0.3, 5.4),
+    ("квашен капуст", 19, 0.9, 0.1, 3.6), ("зелень", 30, 2.0, 0.4, 5.0),
+    ("укроп", 31, 3.0, 0.5, 4.0), ("петрушк", 36, 3.7, 0.6, 4.0),
+    ("кинз", 23, 2.0, 0.4, 4.0), ("базилик", 23, 2.0, 0.4, 4.0),
+    ("имбир", 80, 1.8, 0.8, 18.0), ("яблок", 47, 0.4, 0.4, 10.0),
+    ("груш", 42, 0.4, 0.3, 10.0), ("банан", 89, 1.1, 0.3, 21.0),
+    ("апельсин", 43, 0.9, 0.2, 10.0), ("мандарин", 41, 0.8, 0.2, 9.0),
+    ("лимон", 30, 0.9, 0.3, 7.0), ("лайм", 30, 0.7, 0.2, 7.0),
+    ("виноград", 62, 0.6, 0.2, 15.0), ("клубник", 32, 0.7, 0.3, 6.0),
+    ("малин", 41, 0.8, 0.4, 8.0), ("смородин", 38, 0.6, 0.2, 8.0),
+    ("клюкв", 43, 0.5, 0.2, 10.0), ("вишн", 52, 0.8, 0.3, 11.0),
+    ("слив", 49, 0.7, 0.3, 11.0), ("абрикос", 44, 0.9, 0.1, 10.0),
+    ("персик", 39, 0.9, 0.2, 9.0), ("ананас", 50, 0.4, 0.2, 12.0),
+    ("киви", 47, 0.8, 0.4, 10.0), ("авокадо", 160, 2.0, 15.0, 7.0),
+    ("изюм", 290, 2.0, 0.5, 72.0), ("кураг", 270, 3.0, 0.5, 66.0),
+    ("чернослив", 242, 2.4, 0.6, 60.0), ("финик", 275, 2.5, 0.5, 68.0),
+    ("мука пшеничная", 334, 10.3, 1.3, 69.0), ("мука", 330, 10.0, 1.2, 68.0),
+    ("манк", 333, 11.0, 1.0, 67.0), ("крахмал", 342, 0.3, 0.1, 85.0),
+    ("рис", 116, 2.2, 0.5, 25.0), ("гречка", 110, 4.0, 1.0, 21.0),
+    ("овсян", 88, 3.0, 1.5, 16.0), ("кускус", 112, 3.8, 0.2, 23.0),
+    ("булгур", 105, 3.5, 0.2, 22.0), ("макарон", 150, 5.0, 1.0, 30.0),
+    ("спагетт", 150, 5.0, 1.0, 30.0), ("лапш", 138, 4.5, 1.0, 27.0),
+    ("сахар", 399, 0.0, 0.0, 99.8), ("мед", 329, 0.8, 0.0, 81.0),
+    ("варенье", 269, 0.3, 0.1, 67.0), ("джем", 250, 0.3, 0.1, 62.0),
+    ("дрожж", 320, 12.0, 4.0, 55.0), ("разрыхлит", 250, 0.0, 0.0, 60.0),
+    ("сода", 0, 0.0, 0.0, 0.0), ("какао", 228, 24.0, 14.0, 31.0),
+    ("шоколад", 540, 7.0, 31.0, 60.0), ("ваниль", 290, 0.1, 0.1, 75.0),
+    ("кориц", 247, 4.0, 1.2, 50.0), ("паприк", 282, 14.0, 13.0, 31.0),
+    ("перец черн", 251, 10.0, 3.3, 51.0), ("лавр", 313, 8.0, 8.0, 48.0),
+    ("желатин", 335, 87.0, 0.1, 0.0), ("хлеб", 260, 8.0, 3.0, 48.0),
+    ("сухар", 331, 11.0, 5.0, 60.0), ("печенье", 430, 7.0, 16.0, 65.0),
+    ("орех", 600, 15.0, 53.0, 18.0), ("миндал", 579, 21.0, 50.0, 22.0),
+    ("кунжут", 565, 19.0, 49.0, 23.0), ("мак", 556, 18.0, 48.0, 22.0),
+    ("семечк", 560, 21.0, 49.0, 18.0), ("кокос", 660, 6.0, 65.0, 18.0),
+    ("соль", 0, 0.0, 0.0, 0.0), ("спец", 250, 8.0, 8.0, 40.0),
+    ("приправ", 250, 8.0, 8.0, 40.0), ("бульон", 20, 1.0, 0.5, 2.0),
+    ("вода", 0, 0.0, 0.0, 0.0), ("чай", 1, 0.0, 0.0, 0.2),
+    ("кофе", 2, 0.1, 0.0, 0.3), ("вино", 82, 0.1, 0.0, 2.0),
+    ("пив", 43, 0.5, 0.0, 4.0), ("коньяк", 240, 0.0, 0.0, 0.0),
+    ("сок", 45, 0.5, 0.2, 10.0), ("лимонад", 40, 0.0, 0.0, 10.0),
+]
+
+PIECE_GRAMS: list[tuple[str, float]] = [
+    ("желтк", 18), ("белок", 30), ("яйц", 50), ("чеснок", 5),
+    ("картоф", 150), ("морков", 80), ("лук", 90), ("помидор", 120),
+    ("огурц", 120), ("яблок", 150), ("груш", 160), ("банан", 120),
+    ("апельсин", 180), ("мандарин", 100), ("лимон", 100), ("лайм", 60),
+    ("абрикос", 40), ("персик", 120), ("слив", 40), ("вишн", 10),
+    ("клубник", 20), ("гриб", 25), ("шампиньон", 20), ("лавр", 0.5),
+    ("гвоздик", 0.2), ("кубик", 5), ("пакет", 400), ("банк", 400),
+    ("пач", 400), ("упак", 500), ("пучк", 100), ("горст", 30),
+]
+
+
 def nutrition_from_nae(nae: dict | None, portions: int | None = None) -> tuple[dict | None, str | None]:
     """Приводим КБЖУ Поваренка к одному знаменателю: порция или 100 г.
 
@@ -341,6 +439,133 @@ def finalize_unit(qty: float, unit: str) -> tuple[float, str]:
     if "мл" in key or "милли" in key:
         return qty, "мл"
     return qty, "г"
+
+
+def ingredient_grams(item: dict) -> float:
+    """Приблизительный вес ингредиента: нужна общая масса блюда для КБЖУ."""
+    try:
+        qty = max(0.0, float(item.get("qty") or 0))
+    except (TypeError, ValueError):
+        return 0.0
+    unit = norm_text(item.get("unit"))
+    key = norm_text(item.get("name"))
+    if unit.startswith("шт") or unit.startswith("зуб") or unit.startswith("дол"):
+        for needle, grams in PIECE_GRAMS:
+            if needle in key:
+                return qty * grams
+        return qty * 100.0
+    if "мл" in unit:
+        return qty
+    return qty
+
+
+def nutrition_for(name: str) -> tuple[float, float, float, float] | None:
+    key = norm_text(name)
+    for needle, kcal, protein, fat, carbs in NUTRITION_TABLE:
+        words = needle.split()
+        if all(word in key for word in words):
+            return kcal, protein, fat, carbs
+    return None
+
+
+def finish_nutrition(calories: float, protein: float, fat: float, carbs: float) -> dict:
+    calories = min(900.0, max(35.0, calories))
+    return {
+        "calories": round(calories),
+        "protein": round(max(0.0, protein), 1),
+        "fat": round(max(0.0, fat), 1),
+        "carbs": round(max(0.0, carbs), 1),
+    }
+
+
+def compute_nutrition(ingredients: list[dict], servings: int, category: str) -> dict:
+    portions = max(1, servings)
+    kcal = protein = fat = carbs = weight = 0.0
+    for item in ingredients:
+        grams = ingredient_grams(item)
+        weight += grams
+        values = nutrition_for(item.get("name", ""))
+        if not values:
+            continue
+        share = grams / 100.0
+        kcal += values[0] * share
+        protein += values[1] * share
+        fat += values[2] * share
+        carbs += values[3] * share
+    if kcal < 25 or weight < 50:
+        defaults = {
+            "Супы": (90, 4, 4, 9), "Салаты": (140, 5, 9, 10),
+            "Завтраки": (220, 9, 10, 24), "Мясо": (290, 22, 20, 3),
+            "Рыба": (190, 20, 10, 2), "Выпечка": (310, 7, 12, 42),
+            "Десерты": (300, 5, 12, 44), "Напитки": (90, 1, 1, 20),
+            "Овощи": (100, 4, 3, 14), "Основное": (210, 9, 9, 24),
+        }
+        kcal, protein, fat, carbs = defaults.get(category, defaults["Основное"])
+    return finish_nutrition(kcal / portions, protein / portions, fat / portions, carbs / portions)
+
+
+def ensure_nutrition(recipe: dict) -> None:
+    """КБЖУ всегда на одну порцию: даже там, где источник дал только «на 100 г»."""
+    servings = max(1, int(recipe.get("servings") or 4))
+    ingredients = recipe.get("ingredients") or []
+    nutrition = recipe.get("nutrition")
+    basis = recipe.get("nutritionBasis")
+    if isinstance(nutrition, dict) and nutrition.get("calories") not in (None, "", "-"):
+        try:
+            calories = float(nutrition["calories"])
+            if basis == "portion" and 30 <= calories <= 900:
+                recipe["nutrition"] = finish_nutrition(
+                    calories, float(nutrition.get("protein") or 0),
+                    float(nutrition.get("fat") or 0), float(nutrition.get("carbs") or 0),
+                )
+                recipe["nutritionBasis"] = "portion"
+                return
+            if basis == "100g" and 20 <= calories <= 500:
+                weight = sum(ingredient_grams(item) for item in ingredients)
+                if weight >= 100:
+                    factor = weight / servings / 100.0
+                    recipe["nutrition"] = finish_nutrition(
+                        calories * factor, float(nutrition.get("protein") or 0) * factor,
+                        float(nutrition.get("fat") or 0) * factor, float(nutrition.get("carbs") or 0) * factor,
+                    )
+                    recipe["nutritionBasis"] = "portion"
+                    return
+        except (TypeError, ValueError):
+            pass
+    recipe["nutrition"] = compute_nutrition(ingredients, servings, recipe.get("category", "Основное"))
+    recipe["nutritionBasis"] = "portion"
+
+
+RECIPE_ICONS = {
+    "Супы": ["fa-bowl-food", "fa-bowl-rice", "fa-kitchen-set"],
+    "Салаты": ["fa-leaf", "fa-carrot", "fa-seedling", "fa-bowl-rice"],
+    "Завтраки": ["fa-egg", "fa-bread-slice", "fa-wheat-awn", "fa-cheese"],
+    "Мясо": ["fa-drumstick-bite", "fa-bacon", "fa-hotdog", "fa-utensils"],
+    "Рыба": ["fa-fish", "fa-fish-fins", "fa-cuttlefish"],
+    "Овощи": ["fa-carrot", "fa-leaf", "fa-pepper-hot", "fa-jar"],
+    "Выпечка": ["fa-bread-slice", "fa-wheat-awn", "fa-cookie-bite", "fa-bowl-food"],
+    "Десерты": ["fa-cookie-bite", "fa-candy-cane", "fa-ice-cream", "fa-mug-hot"],
+    "Напитки": ["fa-mug-hot", "fa-glass-water", "fa-wine-glass", "fa-beer-mug-empty"],
+    "Основное": ["fa-utensils", "fa-plate-wheat", "fa-bowl-food", "fa-drumstick-bite"],
+}
+
+
+def recipe_icon(recipe: dict) -> str:
+    key = norm_text(recipe.get("title", ""))
+    hints = [
+        ("суп", "fa-bowl-food"), ("борщ", "fa-bowl-food"), ("салат", "fa-leaf"),
+        ("каша", "fa-bowl-rice"), ("блин", "fa-bread-slice"), ("пирог", "fa-bread-slice"),
+        ("торт", "fa-cookie-bite"), ("печень", "fa-cookie-bite"), ("куриц", "fa-drumstick-bite"),
+        ("рыб", "fa-fish"), ("яйц", "fa-egg"), ("молок", "fa-mug-hot"),
+        ("масло", "fa-oil-can"), ("фарш", "fa-drumstick-bite"), ("хлеб", "fa-bread-slice"),
+        ("гриль", "fa-fire-burner"), ("шашлык", "fa-fire-burner"),
+    ]
+    for needle, icon in hints:
+        if needle in key and icon in RECIPE_ICONS.get(recipe.get("category"), []):
+            return icon
+    choices = RECIPE_ICONS.get(recipe.get("category"), RECIPE_ICONS["Основное"])
+    index = sum(ord(char) for char in str(recipe.get("id", ""))) % len(choices)
+    return choices[index]
 
 
 def polish_ingredients(ingredients: list[dict], servings: int) -> list[dict]:
@@ -557,29 +782,33 @@ def step_phase(step: str, index: int, total: int) -> str:
 
 def step_icon(step: str, phase: str) -> str:
     key = norm_text(step)
+    rules = [
+        (("духовк", "запек", "аэрогрил", "гриль"), "fa-wind"),
+        (("мультиварк",), "fa-gear"),
+        (("кастрюл", "кипят", "варк", "суп", "борщ"), "fa-kitchen-set"),
+        (("сковор", "обжар", "подрумян", "фритюр", "жар"), "fa-fire-burner"),
+        (("блендер", "миксер", "взбей", "пробей"), "fa-blender"),
+        (("нареж", "очист", "помой", "промой", "натри"), "fa-carrot"),
+        (("яйц", "желтк", "белок", "омлет"), "fa-egg"),
+        (("сыр", "сметана", "творог", "масло сливоч"), "fa-cheese"),
+        (("масло", "маслом"), "fa-oil-can"),
+        (("рыб", "лосос", "кревет", "форел"), "fa-fish"),
+        (("куриц", "мясо", "говядин", "свин", "фарш"), "fa-drumstick-bite"),
+        (("салат", "зелен", "укроп", "петрушк", "базилик", "кинз"), "fa-leaf"),
+        (("помидор", "томат", "огурц", "кабач", "баклажан"), "fa-pepper-hot"),
+        (("молок", "сливк", "бульон", "сок", "вино"), "fa-glass-water"),
+        (("чай", "кофе", "напит"), "fa-mug-hot"),
+        (("мук", "тесто", "хлеб", "просе"), "fa-bread-slice"),
+        (("крупа", "рис", "греч", "макар", "спагетт"), "fa-wheat-awn"),
+        (("минут", "часов", "насто", "томи", "выдерж"), "fa-clock-four"),
+        (("пода", "украс", "посып", "вылож", "сервир"), "fa-bowl-rice"),
+    ]
+    for words, icon in rules:
+        if any(word in key for word in words):
+            return icon
     if phase == "finish":
         return "fa-bowl-food"
-    if any(w in key for w in ("духовк", "запек", "аэрогрил", "печ")):
-        return "fa-wind"
-    if "мультиварк" in key:
-        return "fa-gear"
-    if any(w in key for w in ("кастрюл", "вар", "кипят", "суп", "борщ")):
-        return "fa-kitchen-set"
-    if any(w in key for w in ("сковор", "жар", "обжар", "подрумян", "фритюр")):
-        return "fa-fire"
-    if any(w in key for w in ("блендер", "миксер", "взбей")):
-        return "fa-blender"
-    if any(w in key for w in ("нареж", "морков", "картоф", "овощ", "зелен", "гриб")):
-        return "fa-carrot"
-    if "яйц" in key:
-        return "fa-egg"
-    if any(w in key for w in ("сыр", "сметана", "творог", "масло сливочн")):
-        return "fa-cheese"
-    if any(w in key for w in ("мук", "тесто", "хлеб")):
-        return "fa-bread"
-    if any(w in key for w in ("минут", "часов", "насто", "томи")):
-        return "fa-clock"
-    return "fa-utensils"
+    return "fa-utensil-spoon"
 
 
 def step_minutes(step: str) -> int | None:
@@ -668,6 +897,17 @@ def polish_recipe(recipe: dict) -> dict | None:
     recipe["stepIcons"] = [step_icon(step, phase) for step, phase in zip(steps, recipe["stepPhases"])]
     recipe["stepMinutes"] = [step_minutes(step) for step in steps]
     recipe["methods"], recipe["primaryMethod"] = detect_methods(raw_steps, recipe.get("title", ""), recipe.get("category", ""))
+
+    # Время готовки считаем из шагов, а не из значения «по умолчанию 30 минут».
+    estimated = min(300, sum(value or 0 for value in recipe["stepMinutes"]) + 7)
+    recipe["minutes"] = min(360, max(int(recipe.get("minutes") or 0), estimated, 10))
+
+    # У UniTools ссылки на фото отдаются с 403 — ставим иллюстрацию вместо битых картинок.
+    image = recipe.get("image")
+    if image and "theunitools.com" in str(image):
+        recipe["image"] = None
+    recipe["icon"] = recipe_icon(recipe)
+    ensure_nutrition(recipe)
     return recipe
 
 

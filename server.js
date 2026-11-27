@@ -67,6 +67,9 @@ function card(recipe) {
     calories: recipe.nutrition?.calories || null,
     nutritionBasis: recipe.nutritionBasis || null,
     source: recipe.source,
+    icon: recipe.icon || null,
+    method: recipe.primaryMethod || recipe.methods?.[0] || null,
+    methodLabel: METHOD_LABELS[recipe.primaryMethod || recipe.methods?.[0]] || '',
     tags: (recipe.tags || []).slice(0, 4),
   };
 }
@@ -75,11 +78,12 @@ function featured(recipe) {
   return recipe.popularity + (recipe.source === 'UniTools' ? 90000 : 0);
 }
 
-function listRecipes({ query = '', category = '', cuisine = '', offset = 0, limit = 24 } = {}) {
+function listRecipes({ query = '', category = '', cuisine = '', method = '', offset = 0, limit = 24 } = {}) {
   const q = norm(query);
   let found = RECIPES.filter((recipe) => {
     if (category && recipe.category !== category) return false;
     if (cuisine && recipe.cuisine !== cuisine) return false;
+    if (method && !methodMatches(recipe, method)) return false;
     if (!q) return true;
     if (norm(recipe.title).includes(q)) return true;
     if (norm(recipe.description).includes(q)) return true;
@@ -309,6 +313,7 @@ const server = http.createServer(async (req, res) => {
         query: params.get('query') || '',
         category: params.get('category') || '',
         cuisine: params.get('cuisine') || '',
+        method: params.get('method') || '',
         offset: params.get('offset') || 0,
         limit: params.get('limit') || 24,
       }));
