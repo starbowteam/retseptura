@@ -99,46 +99,93 @@ function listRecipes({ query = '', category = '', cuisine = '', offset = 0, limi
   return { items: found.slice(start, start + size).map(card), total: found.length, offset: start, limit: size };
 }
 
-const STAPLES = ['соль', 'перец', 'вода', 'масло', 'сахар', 'мука', 'уксус', 'лавр', 'специи', 'приправа'];
-const METHOD_WORDS = {
-  pan: ['сковород', 'обжар', 'подрумян', 'жар'],
-  airfryer: ['аэрогрил', 'фритюр', 'духовк', 'запек'],
-  pot: ['кастрюл', 'отвар', 'варка', 'повар', 'суп', 'бульон'],
-  multicooker: ['мультиварк', 'туш', 'томлен', 'задерж'],
-};
+const METHOD_LABELS = { pan: 'Сковорода', airfryer: 'Аэрогриль', pot: 'Кастрюля', multicooker: 'Мультиварка' };
 
-function matchRecipes({ products = [], method = '' } = {}) {
+/* Подбор «Свой рецепт»: показываем только рецепты, где есть ВСЕ выбранные продукты.
+ * Процент честный: 100% означает полное покрытие выбора, а не сходство по одному продукту.
+ * Способ готовки — жёсткий фильтр по основному способу из рецепта.
+ */
+function productWords(value) {
+  return norm(value).split(' ').filter(Boolean);
+}
+
+function productInIngredient(keys, ingredientName) {
+  const words = productWords(ingredientName);
+  if (words.length === 0) return false;
+  return keys.some((key) => {
+    const parts = key.split(' ').filter(Boolean);
+    if (parts.length === 0) return false;
+    return parts.every((part) => words.some((word) => word.startsWith(part) || (part.length >= 4 && part.startsWith(word))));
+  });
+}
+
+function methodMatches(recipe, method) {
+  if (!method || !METHOD_LABELS[method]) return true;
+  if (recipe.primaryMethod) return recipe.primaryMethod === method;
+  return (recipe.methods || []).includes(method);
+}
+
+function scaledIngredients(recipe, targetServings) {
+  const base = Math.max(1, Number(recipe.servings) || 4);
+  const factor = base > 0 ? targetServings / base : 1;
+  return (recipe.ingredients || []).map((item) => {
+    if (item.qty == null) return { name: item.name, original: item.original || '', unit: item.unit || '' };
+    const fixed = item.scaling === 'fixed';
+    const damped = item.scaling === 'damped';
+    const ratio = fixed ? 1 : damped ? 1 + (factor - 1) * 0.6 : factor;
+    const value = item.qty * ratio;
+    const rounded = Math.abs(value) >= 20 ? Math.round(value) : Math.round(value * 10) / 10;
+    return {
+      name: item.name,
+      qty: rounded,
+      unit: item.unit || '',
+      original: `${String(rounded).replace('.', ',')} ${item.unit || ''}`.trim(),
+      scaling: item.scaling || 'linear',
+    };
+  });
+}
+
+function matchRecipes({ products = [], method = '', servings = 4 } = {}) {
   if (!Array.isArray(products) || products.length === 0) return [];
-  const keys = [];
+  const groups = [];
   for (const product of products) {
     const values = Array.isArray(product?.keys) && product.keys.length ? product.keys : [product?.key || product];
-    for (const value of values) {
-      const key = norm(value);
-      if (key.length >= 3) keys.push(key);
-    }
+    const keys = values.map((value) => norm(value).split(' ').filter(Boolean).join(' ')).filter((key) => key.length >= 3);
+    if (keys.length) groups.push({ id: String(product?.key || product?.id || product?.name || keys[0]), keys, name: String(product?.name || '') });
   }
-  if (keys.length === 0) return [];
-  const methodWords = METHOD_WORDS[method] || [];
+  if (groups.length === 0) return [];
+  const targetServings = Math.max(1, Math.min(24, Math.round(Number(servings) || 4)));
+
   const results = [];
   for (const recipe of RECIPES) {
-    let matched = 0;
-    let total = 0;
-    for (const item of recipe.ingredients || []) {
-      const name = norm(item.name);
-      if (!name) continue;
-      const isStaple = STAPLES.some((word) => name.includes(word));
-      if (isStaple && !keys.some((key) => name.includes(key))) continue;
-      total += 1;
-      if (keys.some((key) => name.includes(key) || key.includes(name))) matched += 1;
+    if (!methodMatches(recipe, method)) continue;
+    const ingredients = recipe.ingredients || [];
+    const names = ingredients.map((item) => norm(item.name));
+    const covered = [];
+    const usedIngredients = new Set();
+    let ok = true;
+    for (const group of groups) {
+      const hit = names.findIndex((name, index) => !usedIngredients.has(index) && productInIngredient(group.keys, name));
+      if (hit < 0) { ok = false; break; }
+      usedIngredients.add(hit);
+      covered.push(group.name || group.id);
     }
-    if (matched < 2 || total === 0) continue;
-    const score = matched / total;
-    if (score < 0.34 && matched < 3) continue;
-    const text = norm((recipe.steps || []).join(' '));
-    const methodBonus = methodWords.some((word) => text.includes(word)) ? 0.12 : 0;
-    results.push({ ...card(recipe), matched, total, score: Math.round(Math.min(100, (score + methodBonus) * 100)) });
+    if (!ok) continue;
+    const extras = ingredients.length - usedIngredients.size;
+    results.push({
+      ...card(recipe),
+      servings: targetServings,
+      ingredients: scaledIngredients(recipe, targetServings),
+      method: recipe.primaryMethod || recipe.methods?.[0] || null,
+      methodLabel: METHOD_LABELS[recipe.primaryMethod || recipe.methods?.[0]] || '',
+      covered,
+      extras,
+      score: 100,
+    });
   }
-  return results.sort((a, b) => b.score - a.score || b.matched - a.matched || featured(b) - featured(a)).slice(0, 80);
+  return results
+    .sort((a, b) => a.extras - b.extras || featured(b) - featured(a) || a.title.localeCompare(b.title, 'ru'))
+    .slice(0, 80);
 }
 
 function sendJson(res, status, payload) {

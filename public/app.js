@@ -39,10 +39,13 @@ const state = {
   chatBusy: false,
   detail: null,
   detailServings: 4,
+  pendingServings: null,
 };
 
 const FALLBACK_CATEGORIES = ['Все', 'Русская кухня', 'Завтраки', 'Супы', 'Салаты', 'Мясо', 'Выпечка', 'Десерты', 'Рыба', 'Овощи', 'Напитки', 'Основное'];
-const METHOD_ICONS = { pan: 'fa-fire', airfryer: 'fa-wind', pot: 'fa-kitchen-set', multicooker: 'fa-clock' };
+const METHOD_ICONS = { pan: 'fa-fire-burner', airfryer: 'fa-wind', pot: 'fa-kitchen-set', multicooker: 'fa-gear' };
+const METHOD_HINTS = { pan: 'Жарим', airfryer: 'Готовим воздухом', pot: 'Варим', multicooker: 'Томим' };
+const PHASE_LABELS = { prepare: 'Подготовка', cook: 'Готовка', finish: 'Подача' };
 const CATEGORY_ICONS = {
   'Супы': 'fa-bowl-food', 'Салаты': 'fa-seedling', 'Завтраки': 'fa-egg', 'Выпечка': 'fa-bread',
   'Десерты': 'fa-cookie-bite', 'Мясо': 'fa-drumstick-bite', 'Рыба': 'fa-fish', 'Овощи': 'fa-carrot',
@@ -86,6 +89,7 @@ function recipeCard(recipe, badge = '') {
         <span><i class="fa-solid fa-utensils" aria-hidden="true"></i>${esc(recipe.servings || '—')} порц.</span>
         ${recipe.calories ? `<span><i class="fa-solid fa-fire" aria-hidden="true"></i>${esc(recipe.calories)} ккал</span>` : ''}
       </div>
+      ${recipe.methodLabel ? `<div class="card-method"><i class="fa-solid ${METHOD_ICONS[recipe.method] || 'fa-utensils'}"></i>${esc(recipe.methodLabel)}</div>` : ''}
     </div>
   </button>`;
 }
@@ -208,7 +212,9 @@ async function openRecipe(id) {
   try {
     const recipe = await api(`/api/recipe/${encodeURIComponent(id)}`);
     state.detail = recipe;
-    state.detailServings = recipe.servings || 4;
+    const pending = state.pendingServings && state.pendingServings.id === recipe.id ? state.pendingServings.servings : 0;
+    state.detailServings = pending || recipe.servings || 4;
+    state.pendingServings = null;
     const isFavorite = state.favorites.includes(recipe.id);
     const nutrition = recipe.nutrition || {};
     $('#sheet').innerHTML = `<div class="sheet-card">
@@ -252,7 +258,18 @@ async function openRecipe(id) {
         </div>
         <div class="block">
           <h3 class="block-title">Как готовить</h3>
-          ${(recipe.steps || []).map((step, index) => `<div class="step-row"><div class="step-num">${index + 1}</div><div class="step-text">${esc(step)}</div></div>`).join('')}
+          ${(recipe.steps || []).map((step, index) => {
+            const phase = recipe.stepPhases?.[index] || 'cook';
+            const icon = recipe.stepIcons?.[index] || 'fa-utensils';
+            const minutes = recipe.stepMinutes?.[index];
+            return `<div class="step-row">
+              <div class="step-num"><i class="fa-solid ${icon}" aria-hidden="true"></i></div>
+              <div class="step-content">
+                <div class="step-label">Шаг ${index + 1} · ${PHASE_LABELS[phase]}${minutes ? ` · ${minutes} мин` : ''}</div>
+                <div class="step-text">${esc(step)}</div>
+              </div>
+            </div>`;
+          }).join('')}
         </div>
         <button class="btn btn-primary btn-block ask-chef" type="button" data-action="ask-chef"><i class="fa-solid fa-comments"></i>Спросить Поварешку про этот рецепт</button>
       </div>
@@ -360,10 +377,13 @@ function renderCookingStep() {
     <div class="method-grid">
       ${[['pan', 'Сковорода'], ['airfryer', 'Аэрогриль'], ['pot', 'Кастрюля'], ['multicooker', 'Мультиварка']].map(([id, name]) => `
         <button class="method ${state.method === id ? 'active' : ''}" type="button" data-action="set-method" data-value="${id}">
-          <i class="fa-solid ${METHOD_ICONS[id]}"></i>${name}
+          <i class="fa-solid ${METHOD_ICONS[id]}"></i>
+          <span>${name}</span>
+          <small>${METHOD_HINTS[id]}</small>
         </button>`).join('')}
     </div>
-    <button class="btn btn-primary btn-block" type="button" data-action="find-recipes" style="margin-top:20px">
+    <p class="hint" id="method-hint" style="margin:12px 2px 0">${state.method ? 'Покажем рецепты именно для этой посуды.' : 'Выберите посуду — тогда рецепты будут подходящими.'}</p>
+    <button class="btn btn-primary btn-block" type="button" data-action="find-recipes" style="margin-top:14px" ${state.method ? '' : 'disabled'}>
       <i class="fa-solid fa-magnifying-glass"></i>Что можно приготовить?
     </button>
     <button class="btn btn-secondary btn-block" type="button" data-action="mine-step" data-step="1" style="margin-top:10px">Вернуться к продуктам</button>`;
@@ -393,11 +413,21 @@ async function findRecipes() {
 }
 
 function renderMatchesStep() {
+  const methodName = ({ pan: 'сковороде', airfryer: 'аэрогриле', pot: 'кастрюле', multicooker: 'мультиварке' })[state.method] || '';
+  const empty = `<div class="empty">
+    <div class="empty-icon"><i class="fa-solid fa-basket-shopping" aria-hidden="true"></i></div>
+    <h3>Для этой посуды пока ничего нет</h3>
+    <p>Уберите один продукт или выберите другую посуду. Мы покажем только те рецепты, где есть все ваши продукты.</p>
+    <button class="btn btn-secondary" type="button" data-action="mine-step" data-step="1"><i class="fa-solid fa-arrow-left"></i>Выбрать продукты</button>
+    <button class="btn btn-secondary btn-block" type="button" data-action="mine-step" data-step="2" style="margin-top:10px"><i class="fa-solid fa-kitchen-set"></i>Сменить посуду</button>
+  </div>`;
   $('#view').innerHTML = `${stepsLine(3)}
     <button class="btn btn-secondary" type="button" data-action="mine-step" data-step="2"><i class="fa-solid fa-arrow-left"></i>Изменить настройки</button>
     <h2 class="section-title">Можно приготовить</h2>
-    <p class="section-sub">Подобрали ${state.matches.length} рецептов из ваших продуктов${state.method ? `, с учётом посуды` : ''}.</p>
-    <div class="recipe-grid">${state.matches.map((recipe) => recipeCard(recipe, `подходит на ${recipe.score}%`)).join('') || emptyState('fa-basket-shopping', 'Пока ничего не нашлось', 'Выберите ещё несколько продуктов — тогда подберём рецепты.', 'Выбрать продукты', 'mine-step')}</div>`;
+    <p class="section-sub">${state.matches.length
+      ? `Рецепты на ${state.servings} порц. на ${methodName}: все выбранные продукты есть в составе. Рецепты с другой посудой не показываем.`
+      : 'Ничего не нашлось с таким набором продуктов и посудой.'}</p>
+    <div class="recipe-grid">${state.matches.map((recipe) => recipeCard(recipe, '100% ваших продуктов')).join('') || empty}</div>`;
 }
 
 /* --- Чат с Поварешкой --- */
@@ -516,9 +546,12 @@ document.addEventListener('click', async (event) => {
       element.disabled = true;
       await loadRecipes(false);
       break;
-    case 'open-recipe':
+    case 'open-recipe': {
+      const match = state.matches.find((item) => item.id === id);
+      state.pendingServings = match ? { id, servings: match.servings } : null;
       openRecipe(id);
       break;
+    }
     case 'close-sheet':
       closeSheet();
       break;
@@ -576,6 +609,12 @@ document.addEventListener('click', async (event) => {
     case 'set-method':
       state.method = value;
       document.querySelectorAll('.method').forEach((button) => button.classList.toggle('active', button.dataset.value === value));
+      {
+        const hint = $('#method-hint');
+        if (hint) hint.textContent = 'Покажем рецепты именно для этой посуды.';
+        const find = $('[data-action="find-recipes"]');
+        if (find) find.disabled = false;
+      }
       break;
     case 'find-recipes':
       findRecipes();

@@ -17,6 +17,18 @@
 
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
 
+/* Ползунки не нужны: прокрутка остаётся, полоса браузера скрыта везде. */
+html, body, .sheet-card, .chips, .quick, * {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+html::-webkit-scrollbar, body::-webkit-scrollbar, .sheet-card::-webkit-scrollbar,
+.chips::-webkit-scrollbar, .quick::-webkit-scrollbar, *::-webkit-scrollbar {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
 html, body { margin: 0; padding: 0; min-height: 100%; }
 
 body {
@@ -258,6 +270,18 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
 }
 .card-meta span { display: inline-flex; align-items: center; gap: 6px; }
 .card-meta i { color: var(--cookie-dark); }
+.card-method {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 10px 0 0;
+  padding: 6px 11px;
+  border-radius: 999px;
+  background: #f4e7d4;
+  color: var(--cookie-dark);
+  font-size: 14px;
+  font-weight: 600;
+}
 .card-badge {
   position: absolute;
   z-index: 2;
@@ -428,8 +452,11 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
   font-weight: 700;
   color: #6f5d4d;
 }
-.method i { font-size: 30px; color: var(--cookie-dark); }
+.method i { font-size: 32px; color: var(--cookie-dark); }
+.method span { line-height: 1.15; }
+.method small { color: var(--muted); font-size: 13px; font-weight: 500; }
 .method.active { background: #f5e2cd; border-color: rgba(169, 110, 69, 0.4); color: var(--cookie-dark); }
+.method.active small { color: var(--cookie-dark); }
 
 /* Карточка рецепта */
 .sheet {
@@ -542,19 +569,26 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
 .ingredient.done .ing-name { text-decoration: line-through; color: var(--muted); }
 .ingredient .ing-qty { font-size: 16px; font-weight: 700; color: var(--cookie-dark); white-space: nowrap; }
 
-.step-row { display: flex; gap: 14px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.step-row { display: flex; gap: 14px; padding: 14px 0; border-bottom: 1px solid var(--line); }
 .step-row:last-child { border-bottom: 0; }
 .step-num {
-  width: 36px;
-  height: 36px;
-  flex: 0 0 36px;
-  border-radius: 50%;
+  width: 42px;
+  height: 42px;
+  flex: 0 0 42px;
+  border-radius: 14px;
   display: grid;
   place-items: center;
-  background: var(--cookie-dark);
-  color: #fff;
+  background: #f2ddc6;
+  color: var(--cookie-dark);
+  font-size: 18px;
+}
+.step-content { min-width: 0; }
+.step-label {
+  margin-bottom: 4px;
+  color: var(--cookie-dark);
+  font-size: 13px;
   font-weight: 700;
-  font-size: 15px;
+  letter-spacing: 0.2px;
 }
 .step-text { font-size: 17px; line-height: 1.55; }
 

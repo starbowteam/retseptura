@@ -165,6 +165,512 @@ def nutrition_from_nae(nae: dict | None, portions: int | None = None) -> tuple[d
     return None, None
 
 
+# --- Чистка рецептов: понятные шаги, точные меры, способы готовки ---
+
+def norm_text(value) -> str:
+    return re.sub(r"[^a-zа-я0-9]+", " ", str(value or "").lower().replace("ё", "е")).strip()
+
+
+COMPONENT_PATTERNS = [
+    r"^тесто\b", r"^дрожжевое тесто\b", r"^слоеное тесто\b", r"^песочное тесто\b",
+    r"^опарное тесто\b", r"^заправка\b", r"^борщевая заправка\b", r"^начинка\b",
+    r"^соус(?:\s|$)", r"^крем для\b", r"^глазурь\b", r"^маринад\b",
+    r"^бульон\b", r"^отвар\b", r"^приправа\b", r"^специ\b", r"^основа для\b",
+]
+
+
+def is_component_recipe(title: str) -> bool:
+    title_norm = norm_text(title)
+    return any(re.search(pattern, title_norm) for pattern in COMPONENT_PATTERNS)
+
+
+# Сколько продукта обычно берут на одну порцию. Используем, когда в исходнике
+# количество не указано или написано «по вкусу», чтобы не получить «2 г картофеля».
+AMOUNT_RULES = [
+    ("ваниль", 2.0, "г"), ("зеленый лук", 4.0, "г"), ("лук зелен", 4.0, "г"), ("зелен", 5.0, "г"),
+    ("укроп", 4.0, "г"), ("петрушк", 4.0, "г"), ("кинз", 4.0, "г"),
+    ("базилик", 3.0, "г"), ("тимьян", 1.0, "г"), ("орегано", 1.0, "г"),
+    ("розмарин", 1.0, "г"), ("мята", 2.0, "г"), ("чеврец", 1.0, "г"),
+    ("чеснок", 1.0, "шт"), ("имбир", 4.0, "г"), ("корень", 20.0, "г"),
+    ("картоф", 150.0, "г"), ("морков", 70.0, "г"), ("свекл", 100.0, "г"),
+    ("лук", 60.0, "г"), ("капуст", 120.0, "г"), ("помидор", 100.0, "г"),
+    ("томатн паст", 15.0, "г"), ("огурц", 100.0, "г"), ("кабач", 150.0, "г"),
+    ("баклажан", 120.0, "г"), ("тыкв", 120.0, "г"), ("гриб", 80.0, "г"),
+    ("шампиньон", 80.0, "г"), ("перец болгар", 80.0, "г"), ("горох", 50.0, "г"),
+    ("фасол", 60.0, "г"), ("кукуруз", 60.0, "г"), ("спарж", 80.0, "г"),
+    ("сельдерей", 30.0, "г"), ("салат лист", 30.0, "г"), ("шпинат", 40.0, "г"),
+    ("редис", 40.0, "г"), ("реп", 80.0, "г"), ("порей", 50.0, "г"),
+    ("оливк", 20.0, "г"), ("маслин", 20.0, "г"), ("броккол", 80.0, "г"),
+    ("цветн капуст", 100.0, "г"), ("квашен капуст", 80.0, "г"),
+    ("яблок", 150.0, "г"), ("груш", 150.0, "г"), ("банан", 100.0, "г"),
+    ("апельсин", 130.0, "г"), ("мандарин", 100.0, "г"), ("лимон", 30.0, "г"),
+    ("лайм", 30.0, "г"), ("виноград", 100.0, "г"), ("клубник", 100.0, "г"),
+    ("малин", 80.0, "г"), ("смородин", 60.0, "г"), ("клюкв", 50.0, "г"),
+    ("вишн", 100.0, "г"), ("слив", 100.0, "г"), ("абрикос", 100.0, "г"),
+    ("персик", 120.0, "г"), ("ананас", 120.0, "г"), ("киви", 80.0, "г"),
+    ("авокадо", 100.0, "г"), ("изюм", 25.0, "г"), ("кураг", 25.0, "г"),
+    ("чернослив", 25.0, "г"), ("финик", 25.0, "г"), ("арбуз", 200.0, "г"),
+    ("дын", 200.0, "г"), ("яйц", 1.0, "шт"), ("яйцо", 1.0, "шт"),
+    ("желт", 1.0, "шт"), ("белок", 1.0, "шт"),
+    ("куриц груд", 150.0, "г"), ("филе кури", 150.0, "г"), ("куриц", 150.0, "г"),
+    ("грудк", 150.0, "г"), ("крыл", 120.0, "г"), ("индейк", 150.0, "г"),
+    ("утк", 150.0, "г"), ("гус", 150.0, "г"), ("говядин", 150.0, "г"),
+    ("свин", 150.0, "г"), ("баран", 150.0, "г"), ("фарш", 150.0, "г"),
+    ("ребр", 200.0, "г"), ("рульк", 200.0, "г"), ("печен", 100.0, "г"),
+    ("колбас", 50.0, "г"), ("сосис", 60.0, "г"), ("бекон", 30.0, "г"),
+    ("ветчин", 40.0, "г"), ("кост", 100.0, "г"),
+    ("лосос", 150.0, "г"), ("форел", 150.0, "г"), ("треск", 150.0, "г"),
+    ("щук", 150.0, "г"), ("судак", 150.0, "г"), ("сельд", 100.0, "г"),
+    ("тунец", 120.0, "г"), ("шпрот", 60.0, "г"), ("кревет", 100.0, "г"),
+    ("миди", 100.0, "г"), ("кальмар", 120.0, "г"), ("краб", 120.0, "г"),
+    ("икр", 30.0, "г"), ("рыб", 150.0, "г"),
+    ("молок", 60.0, "мл"), ("сливк", 40.0, "мл"), ("сметана", 30.0, "г"),
+    ("йогурт", 60.0, "г"), ("кефир", 60.0, "мл"), ("ряженк", 60.0, "мл"),
+    ("сгущ", 30.0, "г"), ("творог", 60.0, "г"), ("сыр", 30.0, "г"),
+    ("пармезан", 15.0, "г"), ("моцарелл", 40.0, "г"), ("брынз", 25.0, "г"),
+    ("масло сливоч", 15.0, "г"), ("сливочн масл", 15.0, "г"),
+    ("масло", 10.0, "мл"), ("майонез", 25.0, "г"), ("горчиц", 4.0, "г"),
+    ("кетчуп", 15.0, "г"), ("соев соус", 8.0, "мл"), ("уксус", 4.0, "мл"),
+    ("вино", 30.0, "мл"), ("пив", 50.0, "мл"), ("коньяк", 5.0, "мл"),
+    ("сок", 30.0, "мл"), ("лимонад", 60.0, "мл"), ("вода", 100.0, "мл"),
+    ("бульон", 150.0, "мл"), ("ча", 2.0, "г"), ("кофе", 5.0, "г"),
+    ("мук", 30.0, "г"), ("манк", 30.0, "г"), ("крупа", 50.0, "г"),
+    ("рис", 50.0, "г"), ("греч", 50.0, "г"), ("овсян", 40.0, "г"),
+    ("кускус", 50.0, "г"), ("булгур", 50.0, "г"), ("макар", 80.0, "г"),
+    ("спагетт", 80.0, "г"), ("лапш", 80.0, "г"), ("крахмал", 10.0, "г"),
+    ("сахар", 20.0, "г"), ("мед", 10.0, "г"), ("варень", 20.0, "г"),
+    ("джем", 20.0, "г"), ("дрожж", 4.0, "г"), ("разрыхлит", 2.0, "г"),
+    ("сода", 2.0, "г"), ("какао", 8.0, "г"), ("шоколад", 20.0, "г"),
+    ("ванил", 2.0, "г"), ("кориц", 1.0, "г"), ("куркум", 1.0, "г"),
+    ("паприк", 2.0, "г"), ("кардамон", 1.0, "г"), ("гвоздик", 1.0, "шт"),
+    ("лавр", 0.5, "шт"), ("желатин", 4.0, "г"), ("лимонн кисл", 1.0, "г"),
+    ("хлеб", 40.0, "г"), ("сухар", 20.0, "г"), ("печенье", 30.0, "г"),
+    ("орех", 20.0, "г"), ("грецк орех", 20.0, "г"), ("миндал", 20.0, "г"),
+    ("кунжут", 8.0, "г"), ("мак", 5.0, "г"), ("семечк", 8.0, "г"),
+    ("кокос", 20.0, "г"), ("соль", 2.0, "г"), ("перец черн", 0.6, "г"),
+    ("перец молот", 0.6, "г"), ("перец", 0.6, "г"), ("спец", 1.0, "г"),
+    ("приправ", 2.0, "г"),
+]
+TASTE_RULES = AMOUNT_RULES
+
+
+def format_amount(value: float, unit: str) -> str:
+    rounded = int(value) if float(value).is_integer() else round(float(value), 1)
+    text = str(rounded).replace(".", ",")
+    return f"{text} {unit}".strip()
+
+
+def taste_amount(name: str, servings: int) -> tuple[float, str]:
+    key = norm_text(name)
+    amount, unit = 2.0, "г"
+    for needle, per_serving, found_unit in TASTE_RULES:
+        if needle in key:
+            amount, unit = per_serving, found_unit
+            break
+    value = amount * max(1, servings)
+    if unit == "шт":
+        value = max(1, round(value))
+    elif value >= 10:
+        value = round(value)
+    return value, unit
+
+
+def split_ingredient_names(name: str) -> list[str]:
+    parts = re.split(r"\s*(?:,|/|\s+и\s+)\s*", name)
+    return [part.strip(" .-") for part in parts if part.strip(" .-")]
+
+
+def guess_unit(name: str) -> str:
+    key = norm_text(name)
+    if any(word in key for word in ("яйц", "желт", "белок", "луб", "петрух", "лавр")):
+        return "шт"
+    if any(word in key for word in ("молоко", "сливк", "масло", "вода", "бульон", "сок", "уксус", "вино")):
+        return "мл"
+    return "г"
+
+
+CUP_RULES = [
+    ("сахар", 200.0, "г"), ("мук", 150.0, "г"), ("крупа", 190.0, "г"),
+    ("рис", 200.0, "г"), ("молоко", 250.0, "мл"), ("сливк", 250.0, "мл"),
+    ("вода", 250.0, "мл"), ("бульон", 250.0, "мл"), ("масло", 220.0, "мл"),
+]
+TEASPON_RULES = [
+    ("соль", 6.0), ("сахар", 4.0), ("мук", 3.0), ("масло", 5.0),
+    ("мед", 7.0), ("какао", 3.0), ("разрыхлит", 3.0), ("спец", 2.0),
+]
+
+
+def convert_to_grams(name: str, qty: float, unit: str) -> tuple[float, str]:
+    key = norm_text(name)
+    unit_key = norm_text(unit)
+    if any(word in unit_key for word in ("ломтик", "дольк", "зубч", "пуч", "штук", "яйц")):
+        return qty, "шт"
+    if "кг" in unit_key:
+        return qty * 1000.0, "г"
+    if "стак" in unit_key or "чашк" in unit_key:
+        for needle, amount, target in CUP_RULES:
+            if needle in key:
+                return qty * amount, target
+        return qty * 200.0, "г"
+    if "ч. л" in unit.lower() or "ч.л" in unit.lower() or "чайн" in unit_key:
+        for needle, amount in TEASPON_RULES:
+            if needle in key:
+                return qty * amount, "г"
+        return qty * 3.0, "г"
+    if "ст. л" in unit.lower() or "ст.л" in unit.lower() or "столов" in unit_key:
+        for needle, amount in TEASPON_RULES:
+            if needle in key:
+                return qty * amount * 3, "г"
+        return qty * 15.0, "г"
+    return qty, unit
+
+
+COUNTABLE_UNITS = (
+    "шт", "зуб", "дол", "ломт", "пуч", "бан", "пакет", "пач", "упак",
+    "щепот", "горст", "sprig", "веточ", "вилок", "кубик", "капл", "яйц",
+)
+
+
+def finalize_unit(qty: float, unit: str) -> tuple[float, str]:
+    """В приложении только три меры: граммы, миллилитры и штуки."""
+    key = norm_text(unit)
+    if any(key.startswith(word) for word in COUNTABLE_UNITS):
+        return qty, "шт"
+    if key in ("л", "литр", "литры") or key.startswith("литр"):
+        return qty * 1000.0, "мл"
+    if "мл" in key or "милли" in key:
+        return qty, "мл"
+    return qty, "г"
+
+
+def polish_ingredients(ingredients: list[dict], servings: int) -> list[dict]:
+    result = []
+    for item in ingredients:
+        name = str(item.get("name") or "").strip()
+        if not name:
+            continue
+        qty = item.get("qty")
+        original = str(item.get("original") or "").lower()
+        vague = qty is None or "по вкусу" in original
+        if vague:
+            names = split_ingredient_names(name) if (" и " in name or "," in name or "/" in name) else [name]
+            for part in names:
+                value, unit = taste_amount(part, servings)
+                result.append({
+                    "name": part,
+                    "qty": value,
+                    "unit": unit,
+                    "original": format_amount(value, unit),
+                    "scaling": "linear",
+                })
+            continue
+        unit = str(item.get("unit") or "").strip()
+        if not unit:
+            unit = guess_unit(name)
+        value, unit = convert_to_grams(name, float(qty), unit)
+        value, unit = finalize_unit(value, unit)
+        result.append({
+            "name": name,
+            "qty": round(value, 2),
+            "unit": unit,
+            "original": format_amount(value, unit),
+            "scaling": item.get("scaling", "linear"),
+        })
+    return result
+
+
+LEADING_NOISE = re.compile(
+    r"^(?:\s*[-•–]\s*|\s*\d+\s*[.)]\s*|\s*шаг\s*\d+\s*[:.-]?\s*|"
+    r"(?:а теперь|дальше|далее|потом|затем|ну вот|итак|собственно|кстати|"
+    r"следующий\s*(?:пункт|шаг|этап|слой)?|следующ(?:ий|ая))\s*[,:!\-–]*\s*)",
+    re.I,
+)
+
+COLLOQUIAL = [
+    (r"\bдобавляем\b", "добавьте"), (r"\bперемешиваем\b", "перемешайте"),
+    (r"\bмешаем\b", "перемешайте"), (r"\bрежем\b", "нарежьте"),
+    (r"\bнарезаем\b", "нарежьте"), (r"\bтрем\b", "натрите"),
+    (r"\bвзбиваем\b", "взбейте"), (r"\bжарим\b", "обжарьте"),
+    (r"\bварим\b", "сварите"), (r"\bзапекаем\b", "запеките"),
+    (r"\bставим\b", "поставьте"), (r"\bберем\b", "возьмите"),
+    (r"\bналиваем\b", "влейте"), (r"\bкидаем\b", "положите"),
+    (r"\bкладем\b", "положите"), (r"\bпробуем\b", "попробуйте"),
+    (r"\bсмотрим\b", "следите"), (r"\bзаливаем\b", "залейте"),
+    (r"\bпосыпаем\b", "посыпьте"), (r"\bподаем\b", "подавайте"),
+    (r"\bвыложить\b", "выложите"), (r"\bзалить\b", "залейте"),
+    (r"\bразмешать\b", "размешайте"), (r"\bвыпекать\b", "выпекайте"),
+    (r"\bсмешать\b", "смешайте"), (r"\bнамазать\b", "намажьте"),
+]
+
+
+
+def replace_taste_mentions(text: str, servings: int) -> str:
+    salt, salt_unit = taste_amount("соль", servings)
+    pepper, pepper_unit = taste_amount("перец", servings)
+    text = re.sub(
+        r"\bсоль и перец по вкусу\b",
+        f"соль {format_amount(salt, salt_unit)} и перец {format_amount(pepper, pepper_unit)}",
+        text,
+        flags=re.I,
+    )
+
+    def repl(match: re.Match) -> str:
+        name = match.group(1)
+        value, unit = taste_amount(name, servings)
+        return f"{name} {format_amount(value, unit)}"
+
+    return re.sub(
+        r"\b([a-zа-яё]{2,24}(?:\s+[a-zа-яё]{2,16})?)\s+по вкусу\b",
+        repl,
+        text,
+        flags=re.I,
+    )
+
+
+def replace_spoon_mentions(text: str) -> str:
+    text = re.sub(r"\([!?]+\)", "", text)
+    text = re.sub(r"\s+", " ", text)
+
+    def amount_for(name: str, rules: list, default: float) -> float:
+        key = norm_text(name)
+        for rule in rules:
+            if rule[0] in key:
+                return float(rule[1])
+        return default
+
+    def make_repl(rules: list, default: float):
+        def repl(match: re.Match) -> str:
+            qty = float(match.group(1).replace(",", "."))
+            name = match.group(2) or ""
+            value = qty * amount_for(name, rules, default)
+            if value >= 10:
+                value = round(value)
+            return f"{format_amount(value, 'г')} {name}".strip()
+        return repl
+
+    # В источниках «1 стак.» и «1 ст.» означают стакан, а не столовую ложку.
+    text = re.sub(
+        r"\b(\d+(?:[.,]\d+)?)\s*(?:стак|стакан|чашк)\.?\s*([a-zа-яё]+(?:\s+[a-zа-яё]+)?)?",
+        make_repl(CUP_RULES, 200.0),
+        text,
+        flags=re.I,
+    )
+    text = re.sub(
+        r"\b(\d+(?:[.,]\d+)?)\s*ст\.\s*л\.\s*([a-zа-яё]+(?:\s+[a-zа-яё]+)?)?",
+        make_repl([(n, v * 3) for n, v in TEASPON_RULES], 15.0),
+        text,
+        flags=re.I,
+    )
+    text = re.sub(
+        r"\b(\d+(?:[.,]\d+)?)\s*ч\.\s*л\.\s*([a-zа-яё]+(?:\s+[a-zа-яё]+)?)?",
+        make_repl(TEASPON_RULES, 3.0),
+        text,
+        flags=re.I,
+    )
+    text = re.sub(
+        r"\b(\d+(?:[.,]\d+)?)\s*ст\.\s*([a-zа-яё]+(?:\s+[a-zа-яё]+)?)?",
+        make_repl(CUP_RULES, 200.0),
+        text,
+        flags=re.I,
+    )
+    text = re.sub(r"\bщепотку\s+([a-zа-яё]+)", lambda m: f"2 г {m.group(1)}", text, flags=re.I)
+    text = re.sub(r"\bчуть-чуть\s+([a-zа-яё]+\s+[a-zа-яё]+)", lambda m: f"2 г {m.group(1)}", text, flags=re.I)
+    text = re.sub(r"\bслив\.\s*маслом\b", "сливочным маслом 20 г", text, flags=re.I)
+    text = re.sub(r"\bс ложкой масла\b", "с 15 г масла", text, flags=re.I)
+    text = re.sub(r"\bложку воды\b", "15 мл воды", text, flags=re.I)
+    text = re.sub(r"\(!+\)", "", text)
+    return text
+
+
+def clean_step_text(raw: str, servings: int) -> str:
+    text = re.sub(r"<[^>]+>", " ", str(raw or ""))
+    text = re.sub(r"https?://\S+", " ", text)
+    text = LEADING_NOISE.sub("", text)
+    text = re.sub(
+        r"\([^)]{0,200}(?:по желанию|как у меня|по вкусу|можно|если хоч|не обязательно)[^)]*\)",
+        " ",
+        text,
+        flags=re.I,
+    )
+    text = re.sub(r"^следующий слой\s*[-:]?\s*", "Выложите слой: ", text, flags=re.I)
+    text = re.sub(r"\b(?:а теперь|дальше|далее|затем|потом|ну вот|итак|собственно|кстати)\b\s*[,:!\-–]*\s*", " ", text, flags=re.I)
+    text = re.sub(r"\bпо вкусу напомина", "напомина", text, flags=re.I)
+    text = replace_spoon_mentions(text)
+    text = replace_taste_mentions(text, servings)
+    text = re.sub(r"\bпо вкусу\b", "2 г", text, flags=re.I)
+    for pattern, replacement in COLLOQUIAL:
+        text = re.sub(pattern, replacement, text, flags=re.I)
+    text = re.sub(r"\?[^?!]*$", ".", text)
+    text = re.sub(r"\s+", " ", text).strip(" .,;:-–")
+    return text
+
+
+def split_sentences(text: str) -> list[str]:
+    if not text:
+        return []
+    protected = text
+    # Защищаем точки в сокращениях и десятичных дробях, чтобы не разрезать шаг посреди меры.
+    protected = re.sub(r"(?i)\b(?:ст|ч|т)\.\s*л\.", lambda m: m.group(0).replace(".", "§"), protected)
+    protected = re.sub(r"(?<=\d),(?=\d)", "§DEC§", protected)
+    raw_parts = re.split(
+        r"(?<=[.!?])\s+(?=[А-ЯЁA-Z]|\d|добавьте|всыпьте|перемешайте|положите|влейте|нарежьте|обжарьте|сварите|запеките|выложите|залейте)"
+        r"|(?<=[.!?])\s+$|\s*;\s*|\s+-\s+(?=[А-ЯЁ])",
+        protected,
+        flags=re.I,
+    )
+    parts = []
+    for part in raw_parts:
+        restored = part.replace("§DEC§", ",").replace("§", ".")
+        restored = re.sub(r"\s+", " ", restored).strip(" .,;:-–")
+        if len(restored) < 10:
+            continue
+        if restored and restored[0].islower():
+            restored = restored[0].upper() + restored[1:]
+        if len(restored) <= 150:
+            parts.append(restored.rstrip(".") + ".")
+            continue
+        chunk = ""
+        for piece in [p.strip() for p in restored.split(",") if p.strip()]:
+            if chunk and len(chunk) + len(piece) + 2 > 150:
+                parts.append(chunk.rstrip(".") + ".")
+                chunk = piece
+            else:
+                chunk = f"{chunk}, {piece}" if chunk else piece
+        if chunk:
+            parts.append(chunk.rstrip(".") + ".")
+    return parts
+
+
+PREP_WORDS = ["нареж", "очист", "помой", "промой", "натри", "взбей", "смешай", "замес", "разогре", "растоп", "подогре", "просе", "отмер"]
+COOK_WORDS = ["жар", "обжар", "подрумян", "вар", "кипят", "туш", "печ", "запек", "томи", "припуск", "держ", "огне", "духовк", "аэрогрил", "мультиварк", "сковор", "кастрюл"]
+FINISH_WORDS = ["пода", "посып", "украс", "настоя", "осты", "вылож", "сними", "перелож", "сервир"]
+
+
+def step_phase(step: str, index: int, total: int) -> str:
+    key = norm_text(step)
+    if any(word in key for word in FINISH_WORDS) or index >= total - 2:
+        return "finish"
+    if any(word in key for word in PREP_WORDS) or index <= 1:
+        return "prepare"
+    return "cook"
+
+
+def step_icon(step: str, phase: str) -> str:
+    key = norm_text(step)
+    if phase == "finish":
+        return "fa-bowl-food"
+    if any(w in key for w in ("духовк", "запек", "аэрогрил", "печ")):
+        return "fa-wind"
+    if "мультиварк" in key:
+        return "fa-gear"
+    if any(w in key for w in ("кастрюл", "вар", "кипят", "суп", "борщ")):
+        return "fa-kitchen-set"
+    if any(w in key for w in ("сковор", "жар", "обжар", "подрумян", "фритюр")):
+        return "fa-fire"
+    if any(w in key for w in ("блендер", "миксер", "взбей")):
+        return "fa-blender"
+    if any(w in key for w in ("нареж", "морков", "картоф", "овощ", "зелен", "гриб")):
+        return "fa-carrot"
+    if "яйц" in key:
+        return "fa-egg"
+    if any(w in key for w in ("сыр", "сметана", "творог", "масло сливочн")):
+        return "fa-cheese"
+    if any(w in key for w in ("мук", "тесто", "хлеб")):
+        return "fa-bread"
+    if any(w in key for w in ("минут", "часов", "насто", "томи")):
+        return "fa-clock"
+    return "fa-utensils"
+
+
+def step_minutes(step: str) -> int | None:
+    match = re.search(r"\b(\d+(?:[.,]\d+)?)\s*(минут|мин|час|ч)\b", step.lower())
+    if not match:
+        return None
+    value = float(match.group(1).replace(",", "."))
+    minutes = value * 60 if match.group(2).startswith("час") else value
+    return min(180, max(1, round(minutes)))
+
+
+def polish_steps(raw_steps: list, servings: int) -> list[str]:
+    cleaned = []
+    seen = set()
+    for raw in raw_steps:
+        text = clean_step_text(raw, servings)
+        for sentence in split_sentences(text):
+            key = norm_text(sentence)
+            if len(key) < 10 or key in seen:
+                continue
+            if key.startswith(("готово", "приготовление", "приступим", "лирическое", "занимаемся")):
+                continue
+            if any(word in key for word in ("напомина", "здесь и", "по желанию", "как у меня", "коньяк", "для любимого")):
+                continue
+            if key.startswith("если ") and "пригора" not in key:
+                continue
+            seen.add(key)
+            cleaned.append(sentence)
+    if len(cleaned) > 10:
+        cleaned = cleaned[:8] + cleaned[-2:]
+    return cleaned
+
+
+def detect_methods(raw_steps: list, title: str, category: str) -> tuple[list[str], str | None]:
+    text = norm_text(" ".join([title, category] + [str(s) for s in raw_steps]))
+    has_pot = category == "Супы" or any(w in text for w in ("кастрюл", "вар", "отвар", "бульон", "суп ", "борщ", "щи ", "кипят"))
+    has_pan = any(w in text for w in ("сковор", "жар", "обжар", "подрумян", "фритюр", "гриль"))
+    has_air = any(w in text for w in ("духовк", "запеч", "выпеч", "аэрогрил", "гриль", "конвекц", "пеките"))
+    has_multi = any(w in text for w in ("мультиварк", "туш", "томи", "задерж", "медлен"))
+
+    methods = []
+    if has_pot:
+        methods.append("pot")
+    if has_pan:
+        methods.append("pan")
+    if has_air:
+        methods.append("airfryer")
+    if has_multi:
+        methods.append("multicooker")
+    if not methods and category == "Выпечка":
+        methods, has_air = ["airfryer"], True
+    if not methods and category == "Мясо":
+        methods, has_pan = ["pan"], True
+
+    # Основной способ — тот, без которого блюдо не получится.
+    # У супов это кастрюля, у выпечки — духовка/аэрогриль, у тушёных — мультиварка,
+    # у остальных — сковорода. Так один и тот же рецепт не попадает во все категории.
+    if category == "Супы":
+        primary = "pot"
+    elif has_multi:
+        primary = "multicooker"
+    elif has_air:
+        primary = "airfryer"
+    elif has_pan:
+        primary = "pan"
+    elif has_pot:
+        primary = "pot"
+    else:
+        primary = None
+    return methods, primary
+
+
+def polish_recipe(recipe: dict) -> dict | None:
+    if is_component_recipe(recipe.get("title", "")):
+        return None
+    servings = max(1, int(recipe.get("servings") or 4))
+    raw_steps = recipe.get("steps") or []
+    steps = polish_steps(raw_steps, servings)
+    if len(steps) < 2:
+        return None
+    recipe["ingredients"] = polish_ingredients(recipe.get("ingredients") or [], servings)
+    if len(recipe["ingredients"]) < 2:
+        return None
+    recipe["steps"] = steps
+    recipe["stepPhases"] = [step_phase(step, i, len(steps)) for i, step in enumerate(steps)]
+    recipe["stepIcons"] = [step_icon(step, phase) for step, phase in zip(steps, recipe["stepPhases"])]
+    recipe["stepMinutes"] = [step_minutes(step) for step in steps]
+    recipe["methods"], recipe["primaryMethod"] = detect_methods(raw_steps, recipe.get("title", ""), recipe.get("category", ""))
+    return recipe
+
+
 def normalize_povarenok(row: dict, index: int) -> dict | None:
     title = (row.get("title") or "").strip()
     steps = [s.strip() for s in (row.get("cooking_steps") or []) if isinstance(s, str) and s.strip()]
@@ -320,7 +826,9 @@ def main() -> None:
             povarenok.append(item)
     print(f"Поваренок: {len(povarenok)} рецептов")
 
-    recipes = unitools + povarenok
+    before = len(unitools) + len(povarenok)
+    recipes = [item for recipe in unitools + povarenok if (item := polish_recipe(recipe))]
+    print(f"После чистки осталось: {len(recipes)} рецептов (убрано {before - len(recipes)})")
     payload = {
         "meta": {
             "title": "Рецептура",
