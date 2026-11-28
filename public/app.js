@@ -18,10 +18,19 @@ function save(key, value) {
   try { localStorage.setItem(key, JSON.stringify(value)); } catch { /* приватный режим */ }
 }
 
+function rememberGenerated(recipe) {
+  if (!recipe || !recipe.id) return;
+  state.generatedById.set(recipe.id, recipe);
+  const list = [...state.generatedById.values()].slice(-30);
+  state.generatedById = new Map(list.map((item) => [item.id, item]));
+  save('retseptura:generated', list);
+}
+
 const METHOD_LABELS = { pan: 'Сковорода', airfryer: 'Аэрогриль', pot: 'Кастрюля', multicooker: 'Мультиварка' };
 const METHOD_ICONS = { pan: 'fa-fire-burner', airfryer: 'fa-wind', pot: 'fa-kitchen-set', multicooker: 'fa-gear' };
 const METHOD_HINTS = { pan: 'Жарим', airfryer: 'Готовим воздухом', pot: 'Варим', multicooker: 'Томим' };
 const PHASE_LABELS = { prepare: 'Подготовка', cook: 'Готовка', finish: 'Подача' };
+const PHASE_ICONS = { prepare: 'fa-bowl-food', cook: 'fa-fire-burner', finish: 'fa-utensils' };
 const CATEGORY_ICONS = window.Icons?.CATEGORY_ICONS || {
   'Супы': 'fa-bowl-food', 'Салаты': 'fa-leaf', 'Завтраки': 'fa-egg', 'Выпечка': 'fa-bread-slice',
   'Десерты': 'fa-cookie-bite', 'Мясо': 'fa-drumstick-bite', 'Рыба': 'fa-fish', 'Овощи': 'fa-carrot',
@@ -57,6 +66,8 @@ const MEASURES = [
   ['Масло сливочное', '5 г', '1 чайная ложка'],
 ];
 
+const savedGenerated = stored('retseptura:generated', []);
+
 const state = {
   tab: 'recipes',
   meta: { categories: [], total: 0 },
@@ -75,6 +86,7 @@ const state = {
   dataReady: false,
   dayRecipeId: null,
   favorites: stored('retseptura:favorites', []),
+  generatedById: new Map((Array.isArray(savedGenerated) ? savedGenerated : []).map((recipe) => [recipe.id, recipe])),
   cardServings: stored('retseptura:card-servings', {}),
   selected: [],
   productCategory: 'Овощи',
@@ -327,8 +339,20 @@ async function loadRecipes(reset = false) {
   state.loading = true;
   try {
     let data;
-    if (state.dataReady) {
-      const favorites = state.tab === 'favorites';
+    if (state.tab === 'favorites') {
+      const generatedItems = state.favorites.map((id) => state.generatedById.get(id)).filter(Boolean);
+      const baseIds = state.favorites.filter((id) => !state.generatedById.has(id));
+      let baseItems = [];
+      if (state.dataReady) {
+        baseItems = window.RecipeData.filter({ favorites: baseIds, limit: 48 }).items;
+      } else {
+        for (const id of baseIds) {
+          try { baseItems.push(await api(`/api/recipe/${encodeURIComponent(id)}`)); } catch { /* удалён */ }
+        }
+      }
+      const items = [...generatedItems, ...baseItems].slice(0, 60);
+      data = { items, total: items.length, offset: items.length, limit: 60 };
+    } else if (state.dataReady) {
       data = window.RecipeData.filter({
         query: state.query,
         category: state.category === 'Русская кухня' || state.category === 'Все' ? '' : state.category,
@@ -339,17 +363,11 @@ async function loadRecipes(reset = false) {
         dish: state.dish,
         season: state.season,
         history: state.category === 'Я смотрел(а)' ? state.history : null,
-        favorites: favorites ? state.favorites : null,
+        favorites: null,
         sort: state.sort,
         offset: state.offset,
         limit: 24,
       });
-    } else if (state.tab === 'favorites') {
-      const items = [];
-      for (const id of state.favorites) {
-        try { items.push(await api(`/api/recipe/${encodeURIComponent(id)}`)); } catch { /* удалён */ }
-      }
-      data = { items: items.slice(0, 60), total: items.length, offset: 0, limit: 60 };
     } else {
       const params = new URLSearchParams({
         query: state.query,
@@ -421,11 +439,15 @@ function renderTimeSummary() {
     const phase = recipe.stepPhases?.[index] || 'cook';
     groups.set(phase, (groups.get(phase) || 0) + (Number(minutes) || 0));
   });
-  const parts = [...groups.entries()]
-    .filter(([, minutes]) => minutes > 0)
-    .map(([phase, minutes]) => `${PHASE_LABELS[phase] || 'Готовка'} ${minutes} мин`);
+  const parts = [...groups.entries()].filter(([, minutes]) => minutes > 0);
   if (!parts.length) return '';
-  return `<div class="time-summary"><i class="fa-solid fa-clock-four" aria-hidden="true"></i>${esc(parts.join(' · '))}</div>`;
+  return `<div class="time-summary">
+    <div class="time-summary-title"><i class="fa-solid fa-clock-four" aria-hidden="true"></i>Сколько занимает</div>
+    <div class="time-summary-items">${parts.map(([phase, minutes]) => `<span class="time-pill ${phase}">
+      <i class="fa-solid ${PHASE_ICONS[phase] || 'fa-fire-burner'}" aria-hidden="true"></i>
+      <b>${esc(PHASE_LABELS[phase] || 'Готовка')}</b><small>${Number(minutes)} мин</small>
+    </span>`).join('')}</div>
+  </div>`;
 }
 
 function renderNutrition() {
@@ -474,7 +496,7 @@ function showRecipe(recipe) {
         <span><i class="fa-solid fa-signal"></i>${esc(recipe.difficulty || 'Просто')}</span>
       </div>
       ${renderTimeSummary()}
-      <button class="btn btn-primary btn-block" type="button" data-action="start-cook" style="margin-bottom:16px"><i class="fa-solid fa-list-check"></i>Готовить вместе</button>
+      <button class="btn btn-primary btn-block" type="button" data-action="start-cook" style="margin:0 0 22px"><i class="fa-solid fa-list-check"></i>Готовить вместе</button>
       <div class="block">
         <h3 class="block-title" id="nutrition-title">КБЖУ на ${state.detailServings} порц.</h3>
         <div class="nutrition" id="nutrition-values">${renderNutrition()}</div>
@@ -510,7 +532,6 @@ function showRecipe(recipe) {
           </div>`;
         }).join('')}
       </div>
-      <button class="btn btn-secondary btn-block ask-chef" type="button" data-action="ask-chef"><i class="fa-solid fa-comments"></i>Спросить Поварешку про этот рецепт</button>
     </div>
   </div>`;
   $('#sheet').classList.remove('hidden');
@@ -520,6 +541,8 @@ function showRecipe(recipe) {
 }
 
 async function openRecipe(id) {
+  const generated = state.generatedById.get(id);
+  if (generated) { showRecipe(generated); return; }
   try {
     const recipe = await window.RecipeData.getRecipe(id);
     recordHistory(id);
@@ -633,7 +656,11 @@ function renderCook() {
   </div>
   <button class="btn btn-primary btn-block cook-timer-btn" type="button" data-action="cook-timer">
     <i class="fa-solid ${cook.running ? 'fa-pause' : 'fa-hourglass-half'}"></i>${cook.running ? 'Пауза' : 'Таймер'}
-  </button>`;
+  </button>
+  <div class="cook-swipe-hint" aria-hidden="true">
+    <span><i class="fa-solid fa-angles-left"></i>назад</span>
+    <span>вперёд<i class="fa-solid fa-angles-right"></i></span>
+  </div>`;
 }
 
 const COOK_PRAISE = [
@@ -1007,7 +1034,10 @@ async function generateRecipe() {
       button.disabled = false;
       button.innerHTML = '<i class="fa-solid fa-wand-magic-sparkles"></i>Придумать';
     }
-    if (generated) showRecipe(generated);
+    if (generated) {
+      rememberGenerated(generated);
+      showRecipe(generated);
+    }
   }
 }
 
@@ -1197,6 +1227,8 @@ function syncFavorite(id) {
 }
 
 function toggleFavorite(id) {
+  const recipe = state.detail?.id === id ? state.detail : state.generatedById.get(id);
+  if (recipe?.generated && !state.favorites.includes(id)) rememberGenerated(recipe);
   const index = state.favorites.indexOf(id);
   if (index >= 0) { state.favorites.splice(index, 1); toast('Убрано из избранного'); }
   else { state.favorites.push(id); toast('Добавлено в избранное'); }
@@ -1271,11 +1303,6 @@ document.addEventListener('click', async (event) => {
       break;
     case 'toggle-ing': element.classList.toggle('done'); break;
     case 'start-cook': if (state.detail) openCook(state.detail); break;
-    case 'ask-chef':
-      state.chatRecipe = state.detail ? { id: state.detail.id, title: state.detail.title, ingredients: state.detail.ingredients } : null;
-      closeSheet();
-      setTab('chat');
-      break;
     case 'cook-close': closeCook(); break;
     case 'cook-prev': cookGo(-1); break;
     case 'cook-next': cookGo(1); break;
