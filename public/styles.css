@@ -56,14 +56,58 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
 }
 
 .app {
+  position: relative;
+  z-index: 1;
   width: min(100%, 520px);
   margin: 0 auto;
   min-height: 100dvh;
   padding-bottom: calc(62px + env(safe-area-inset-bottom));
 }
 
-/* Дополнительные десктопные блоки на телефоне не показываем. */
-.particles, .desk-rail, .side-brand, .side-note, .desk-hero-meta { display: none; }
+/* Десктопные блоки на телефоне не показываем: узоры фона остаются. */
+.desk-rail, .side-brand, .side-note, .desk-hero-meta { display: none; }
+
+/* Мобильный фон: цветные пятна, точечный узор и едва заметные полосы. */
+.particles {
+  display: block;
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  overflow: hidden;
+  background:
+    radial-gradient(circle at 16% 8%, rgba(255, 222, 184, 0.78), transparent 38%),
+    radial-gradient(circle at 90% 26%, rgba(226, 237, 205, 0.72), transparent 34%),
+    radial-gradient(circle at 64% 90%, rgba(255, 231, 205, 0.72), transparent 42%),
+    var(--bg);
+}
+.particles::before, .particles::after {
+  content: '';
+  position: absolute;
+  inset: -20%;
+}
+.particles::before {
+  background-image:
+    radial-gradient(circle, rgba(201, 139, 94, 0.2) 0 1.5px, transparent 2.5px),
+    radial-gradient(circle, rgba(169, 110, 69, 0.14) 0 2.5px, transparent 3.5px);
+  background-size: 42px 42px, 78px 78px;
+  background-position: 8px 12px, 30px 40px;
+  opacity: 0.6;
+  animation: particlesDriftMobile 32s ease-in-out infinite alternate;
+}
+.particles::after {
+  background-image:
+    radial-gradient(circle at 20% 30%, rgba(255, 255, 255, 0.62) 0 10px, transparent 11px),
+    radial-gradient(circle at 70% 70%, rgba(214, 156, 109, 0.15) 0 16px, transparent 17px),
+    repeating-linear-gradient(45deg, rgba(169, 110, 69, 0.045) 0 1px, transparent 1px 22px);
+  background-size: 220px 220px, 300px 300px, auto;
+  opacity: 0.7;
+  animation: particlesDriftMobile 46s ease-in-out infinite alternate-reverse;
+}
+@keyframes particlesDriftMobile {
+  from { transform: translate3d(0, 0, 0); }
+  to { transform: translate3d(24px, -32px, 0); }
+}
 
 .glass {
   background: var(--glass);
@@ -808,6 +852,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
     content: '';
     position: absolute;
     inset: -12%;
+    opacity: 0.85;
     background-image:
       radial-gradient(circle, rgba(201, 139, 94, 0.24) 0 2px, transparent 3px),
       radial-gradient(circle, rgba(169, 110, 69, 0.16) 0 3px, transparent 4px),
