@@ -76,9 +76,10 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
   pointer-events: none;
   overflow: hidden;
   background:
-    radial-gradient(circle at 16% 8%, rgba(255, 222, 184, 0.78), transparent 38%),
-    radial-gradient(circle at 90% 26%, rgba(226, 237, 205, 0.72), transparent 34%),
-    radial-gradient(circle at 64% 90%, rgba(255, 231, 205, 0.72), transparent 42%),
+    radial-gradient(circle at 16% 8%, rgba(255, 214, 170, 0.92), transparent 38%),
+    radial-gradient(circle at 90% 26%, rgba(217, 234, 190, 0.86), transparent 34%),
+    radial-gradient(circle at 64% 90%, rgba(255, 224, 190, 0.9), transparent 42%),
+    radial-gradient(circle at 8% 72%, rgba(244, 206, 174, 0.5), transparent 26%),
     var(--bg);
 }
 .particles::before, .particles::after {
@@ -88,20 +89,20 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
 }
 .particles::before {
   background-image:
-    radial-gradient(circle, rgba(201, 139, 94, 0.2) 0 1.5px, transparent 2.5px),
-    radial-gradient(circle, rgba(169, 110, 69, 0.14) 0 2.5px, transparent 3.5px);
+    radial-gradient(circle, rgba(201, 139, 94, 0.38) 0 2px, transparent 3px),
+    radial-gradient(circle, rgba(169, 110, 69, 0.28) 0 3px, transparent 4px);
   background-size: 42px 42px, 78px 78px;
   background-position: 8px 12px, 30px 40px;
-  opacity: 0.6;
+  opacity: 0.88;
   animation: particlesDriftMobile 32s ease-in-out infinite alternate;
 }
 .particles::after {
   background-image:
-    radial-gradient(circle at 20% 30%, rgba(255, 255, 255, 0.62) 0 10px, transparent 11px),
-    radial-gradient(circle at 70% 70%, rgba(214, 156, 109, 0.15) 0 16px, transparent 17px),
-    repeating-linear-gradient(45deg, rgba(169, 110, 69, 0.045) 0 1px, transparent 1px 22px);
+    radial-gradient(circle at 20% 30%, rgba(255, 255, 255, 0.8) 0 12px, transparent 13px),
+    radial-gradient(circle at 70% 70%, rgba(214, 156, 109, 0.28) 0 18px, transparent 19px),
+    repeating-linear-gradient(45deg, rgba(169, 110, 69, 0.09) 0 1px, transparent 1px 22px);
   background-size: 220px 220px, 300px 300px, auto;
-  opacity: 0.7;
+  opacity: 0.85;
   animation: particlesDriftMobile 46s ease-in-out infinite alternate-reverse;
 }
 @keyframes particlesDriftMobile {
