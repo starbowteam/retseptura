@@ -709,18 +709,124 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
 @keyframes rise { from { transform: translateY(18px); } to { transform: translateY(0); } }
 @keyframes pulse { 0%, 100% { opacity: 0.3; } 50% { opacity: 1; } }
 
+@media (max-width: 380px) {
+  .view { padding: 14px 10px 8px; }
+  .topbar { padding: calc(12px + env(safe-area-inset-top)) 12px 12px; gap: 9px; }
+  .brand-mark { width: 44px; height: 44px; flex-basis: 44px; border-radius: 15px; font-size: 20px; }
+  .brand-text h1 { font-size: 21px; }
+  .brand-text p { font-size: 12px; }
+  .topbar-note { width: 38px; height: 38px; font-size: 16px; }
+  .section-title { font-size: 20px; }
+  .chip { min-height: 42px; padding: 0 14px; font-size: 15px; }
+  .search { min-height: 50px; padding: 0 13px; }
+  .btn { min-height: 50px; padding: 0 14px; font-size: 16px; }
+  .recipe-grid { gap: 10px; }
+  .card-media { height: 140px; }
+  .card-body { padding: 12px 13px 14px; }
+  .card-title { font-size: 18px; }
+  .method { min-height: 106px; }
+  .method i { font-size: 28px; }
+  .tab { min-height: 46px; font-size: 10px; }
+  .tab i { font-size: 16px; }
+  .sheet-card { border-radius: 26px 26px 0 0; }
+  .sheet-body { padding: 0 12px; }
+  .detail-media { height: 200px; }
+  .detail-title { font-size: 23px; }
+  .block { padding: 13px; }
+  .nutri b { font-size: 17px; }
+  .cook-step-icon { width: 82px; height: 82px; border-radius: 26px; font-size: 38px; }
+  .cook-step-text { font-size: 20px; }
+}
+
 @media (min-width: 560px) {
   .topbar { border-radius: 30px; margin-top: 12px; }
-  .sheet { align-items: center; }
+  .sheet { align-items: center; padding: 16px; }
   .sheet-card { height: min(92dvh, 900px); border-radius: 32px; }
   .tabbar {
-    bottom: 0;
+    bottom: 12px;
     width: min(100%, 520px);
-    border-radius: 20px 20px 0 0;
-    padding: 6px 10px calc(6px + env(safe-area-inset-bottom));
+    border-radius: 24px;
+    padding: 8px 10px;
   }
-  .tab { min-height: 50px; }
-  .app { padding-bottom: calc(70px + env(safe-area-inset-bottom)); }
+  .tab { min-height: 54px; }
+  .app { padding-bottom: calc(88px + env(safe-area-inset-bottom)); }
+  .modal { align-items: center; }
+  .modal-card { border-radius: 30px; width: min(100%, 520px); }
+}
+
+/* Планшет: две колонки карточек, шире контент, таббар как отдельная панель. */
+@media (min-width: 720px) {
+  .app { width: min(calc(100vw - 32px), 900px); }
+  .topbar { padding: 17px 24px; }
+  .view { padding: 22px 20px 14px; }
+  .tabbar { width: min(calc(100vw - 32px), 900px); }
+  .tab { flex-direction: row; gap: 8px; font-size: 13px; }
+  .tab i { font-size: 19px; }
+  .section-title { font-size: 25px; }
+  .section-sub { font-size: 16px; }
+  .recipe-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+  .card-media { height: 182px; }
+  .product-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .method-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .method { min-height: 116px; }
+  .sheet-card { width: min(100%, 720px); height: min(91dvh, 860px); }
+  .sheet-body { padding: 0 22px 24px; }
+  .sheet-head { padding: 18px 22px 14px; }
+  .detail-media { height: 280px; }
+  .detail-title { font-size: 29px; }
+  .block { padding: 19px; }
+  .block-title { font-size: 22px; }
+  .cook {
+    width: min(calc(100vw - 32px), 720px);
+    height: min(90dvh, 760px);
+    border-radius: 32px;
+    box-shadow: 0 28px 80px rgba(59, 46, 36, 0.28);
+  }
+  .cook-step-icon { width: 108px; height: 108px; font-size: 48px; }
+  .cook-step-text { font-size: 27px; }
+}
+
+/* Компьютер: боковая навигация и три колонки карточек. */
+@media (min-width: 1120px) {
+  .app {
+    width: min(calc(100vw - 152px), 1180px);
+    margin-left: max(128px, calc((100vw - 1180px) / 2 + 64px));
+    margin-right: auto;
+    padding-bottom: 24px;
+  }
+  .topbar { margin-top: 18px; border-radius: 30px; }
+  .view { padding: 26px 4px 18px; }
+  .tabbar {
+    top: 50%;
+    bottom: auto;
+    left: 24px;
+    right: auto;
+    transform: translateY(-50%);
+    width: 104px;
+    flex-direction: column;
+    gap: 8px;
+    padding: 12px 8px;
+    border: 1px solid var(--glass-border);
+    border-radius: 28px;
+  }
+  .tab { min-height: 66px; flex-direction: column; gap: 4px; font-size: 11px; }
+  .recipe-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
+  .card-media { height: 190px; }
+  .card-body { padding: 15px 17px 17px; }
+  .card-title { font-size: 20px; }
+  .product-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .sheet-card { width: min(100%, 820px); height: min(90dvh, 900px); }
+  .sheet-body { padding: 0 30px 30px; }
+  .sheet-head { padding: 20px 30px 16px; }
+  .detail-media { height: 330px; }
+  .detail-title { font-size: 32px; }
+  .detail-desc { font-size: 17px; }
+  .block { padding: 22px; }
+  .nutri b { font-size: 21px; }
+  .chat-wrap { max-width: 900px; margin: 0 auto; }
+  .bubble { max-width: 68%; font-size: 17px; }
+  .cook { width: min(calc(100vw - 60px), 820px); height: min(88dvh, 820px); }
+  .toast { bottom: calc(28px + env(safe-area-inset-bottom)); }
 }
 
 /* Плавные, спокойные переходы: интерфейс не дёргается, всё появляется мягко. */
@@ -1064,7 +1170,6 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
 @media (min-width: 560px) {
   .modal { align-items: center; }
   .modal-card { width: min(100%, 520px); max-height: 88dvh; border-radius: 32px; }
-  .cook { width: min(100%, 520px); left: 50%; right: auto; transform: translateX(-50%); }
 }
 
 .card-foot { padding: 0 16px 14px; }
@@ -1125,3 +1230,13 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
 .filter-group h4 i { width: 18px; color: var(--cookie-dark); }
 .filter-actions { display: flex; gap: 10px; margin-top: 20px; }
 .filter-actions .btn { flex: 1; }
+
+/* Позиционирование окна готовки: после базового .cook, чтобы не перекрывалось inset: 0. */
+@media (min-width: 720px) {
+  .cook {
+    inset: auto;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+  }
+}
