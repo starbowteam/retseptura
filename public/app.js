@@ -244,6 +244,7 @@ function setTab(tab) {
   if (tab === 'recipes' || tab === 'favorites') renderRecipes();
   if (tab === 'mine') renderMine();
   if (tab === 'chat') renderChat();
+  renderDeskRail();
   window.scrollTo({ top: 0 });
 }
 
@@ -257,6 +258,61 @@ function dayCard() {
     <span><b>Рецепт дня</b><small>${esc(recipe.title)}</small></span>
     <span><i class="fa-solid fa-arrow-right" aria-hidden="true"></i></span>
   </button>`;
+}
+
+function renderDeskRail() {
+  const rail = $('#desk-rail');
+  if (!rail) return;
+  const cards = window.RecipeData?.state?.cards || [];
+  const day = cards.find((item) => item.id === state.dayRecipeId) || cards[0];
+  const quick = cards.filter((item) => item.minutes && item.minutes <= 25).slice(0, 3);
+  const total = state.meta.total || cards.length;
+  const totalNode = $('[data-rail-total]');
+  if (totalNode) totalNode.textContent = String(total || '');
+
+  rail.innerHTML = `
+    <section class="rail-card rail-day">
+      <div class="rail-head"><i class="fa-solid fa-calendar-day" aria-hidden="true"></i><b>Рецепт дня</b></div>
+      ${day ? `<button class="rail-day-main" type="button" data-action="recipe-day" data-id="${attr(day.id)}">
+        <span class="rail-day-media ${day.image ? 'has-image' : ''}">
+          ${day.image
+            ? `<img src="${attr(day.image)}" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="window.imgError(this)">`
+            : `<i class="fa-solid ${iconFor(day)}" aria-hidden="true"></i>`}
+        </span>
+        <b>${esc(day.title)}</b>
+        <small>${esc(day.minutes || '—')} мин · ${esc(day.servings || '—')} порций</small>
+      </button>` : '<p class="hint">Загружаем рецепты…</p>'}
+    </section>
+    <section class="rail-card">
+      <div class="rail-head"><i class="fa-solid fa-bolt" aria-hidden="true"></i><b>Быстро на стол</b></div>
+      ${quick.length ? quick.map((item) => `<button class="rail-quick-row" type="button" data-action="open-recipe" data-id="${attr(item.id)}">
+        <span class="rail-quick-icon"><i class="fa-solid ${iconFor(item)}" aria-hidden="true"></i></span>
+        <span class="rail-quick-text"><b>${esc(item.title)}</b><small>${esc(item.minutes)} мин · ${esc(item.calories || '—')} ккал</small></span>
+        <i class="fa-solid fa-arrow-right" aria-hidden="true"></i>
+      </button>`).join('') : '<p class="hint">Пока ничего не нашли.</p>'}
+    </section>
+    <section class="rail-card">
+      <div class="rail-head"><i class="fa-solid fa-shuffle" aria-hidden="true"></i><b>Под рукой</b></div>
+      <div class="rail-tools-grid">
+        <button type="button" data-action="open-measures"><i class="fa-solid fa-calculator" aria-hidden="true"></i><span>Меры</span></button>
+        <button type="button" data-action="set-time" data-value="20"><i class="fa-solid fa-stopwatch" aria-hidden="true"></i><span>До 20 мин</span></button>
+        <button type="button" data-action="set-sort"><i class="fa-solid fa-shuffle" aria-hidden="true"></i><span>Случайно</span></button>
+        <button type="button" data-tab="mine"><i class="fa-solid fa-basket-shopping" aria-hidden="true"></i><span>Свой рецепт</span></button>
+        <button type="button" data-tab="favorites"><i class="fa-solid fa-heart" aria-hidden="true"></i><span>Избранное</span></button>
+        <button type="button" data-tab="chat"><i class="fa-solid fa-comments" aria-hidden="true"></i><span>Поварешка</span></button>
+      </div>
+    </section>
+    <section class="rail-card rail-stats">
+      <div class="rail-stat"><b>${esc(total || '—')}</b><span>рецептов в книге</span></div>
+      <div class="rail-stat"><b>${state.history.length}</b><span>просмотрено</span></div>
+      <div class="rail-stat"><b>${state.favorites.length}</b><span>в избранном</span></div>
+    </section>
+    <section class="rail-card rail-chef">
+      <span class="rail-chef-icon"><i class="fa-solid fa-robot" aria-hidden="true"></i></span>
+      <b>Поварешка рядом</b>
+      <p>Придумает блюдо из ваших продуктов или подскажет, что приготовить.</p>
+      <button class="btn btn-primary btn-block" type="button" data-tab="chat"><i class="fa-solid fa-comments" aria-hidden="true"></i>Спросить</button>
+    </section>`;
 }
 
 function activeFilterCount() {
@@ -362,6 +418,7 @@ function renderRecipes() {
     <div id="recipe-list" class="recipe-grid">${skeleton()}</div>
     <div id="recipe-more"></div>`;
   loadRecipes(true);
+  renderDeskRail();
 }
 
 async function loadRecipes(reset = false) {
@@ -433,12 +490,14 @@ function renderRecipeList() {
   if (state.items.length === 0) {
     list.innerHTML = emptyState('fa-magnifying-glass', 'Ничего не нашли', 'Попробуйте другое слово или уберите фильтры.', 'Показать все', 'reset-filters');
     $('#recipe-more').innerHTML = '';
+    renderDeskRail();
     return;
   }
   list.innerHTML = state.items.map((recipe) => recipeCard(recipe)).join('');
   $('#recipe-more').innerHTML = state.offset < state.total
     ? '<button class="btn btn-secondary btn-block load-more" type="button" data-action="load-more"><i class="fa-solid fa-plus"></i>Показать ещё</button>'
     : `<p class="hint" style="text-align:center;margin-top:18px">Вы посмотрели все рецепты (${state.total})</p>`;
+  renderDeskRail();
 }
 
 function emptyState(icon, title, text, buttonText, action) {
@@ -548,11 +607,12 @@ function showRecipe(recipe) {
 
 async function openRecipe(id) {
   const generated = state.generatedById.get(id);
-  if (generated) { showRecipe(generated); return; }
+  if (generated) { showRecipe(generated); renderDeskRail(); return; }
   try {
     const recipe = await window.RecipeData.getRecipe(id);
     recordHistory(id);
     showRecipe(recipe);
+    renderDeskRail();
   } catch (error) {
     toast(error.message);
   }
@@ -1240,6 +1300,7 @@ function toggleFavorite(id) {
   else { state.favorites.push(id); toast('Добавлено в избранное'); }
   save('retseptura:favorites', state.favorites);
   syncFavorite(id);
+  renderDeskRail();
   if (state.tab === 'favorites') loadRecipes(true);
 }
 

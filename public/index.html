@@ -16,6 +16,7 @@
   <link rel="stylesheet" href="/styles.css">
 </head>
 <body>
+  <div class="particles" aria-hidden="true"></div>
   <div class="app">
     <header class="topbar glass">
       <div class="brand-mark"><i class="fa-solid fa-bowl-food" aria-hidden="true"></i></div>
@@ -23,12 +24,23 @@
         <h1>Рецептура</h1>
         <p>Готовим вместе</p>
       </div>
+      <div class="desk-hero-meta">
+        <span><i class="fa-solid fa-book-open" aria-hidden="true"></i><b data-rail-total>4961</b> рецепт</span>
+        <span><i class="fa-solid fa-wifi-slash" aria-hidden="true"></i>Работает офлайн</span>
+      </div>
       <div class="topbar-note"><i class="fa-solid fa-heart" aria-hidden="true"></i></div>
     </header>
 
     <main id="view" class="view" aria-live="polite"></main>
 
+    <aside id="desk-rail" class="desk-rail" aria-label="Полезное"></aside>
+
     <nav class="tabbar glass" aria-label="Разделы">
+      <div class="side-brand">
+        <span class="side-logo"><i class="fa-solid fa-bowl-food" aria-hidden="true"></i></span>
+        <b>Рецептура</b>
+        <small>Готовим вместе</small>
+      </div>
       <button class="tab" type="button" data-tab="recipes" aria-label="Рецепты">
         <i class="fa-solid fa-book-open" aria-hidden="true"></i>
         <span>Рецепты</span>
@@ -45,6 +57,11 @@
         <i class="fa-solid fa-heart" aria-hidden="true"></i>
         <span>Избранное</span>
       </button>
+      <div class="side-note">
+        <i class="fa-solid fa-wifi-slash" aria-hidden="true"></i>
+        <b>Всё под рукой</b>
+        <small>База рецептов работает без сети</small>
+      </div>
     </nav>
   </div>
 
