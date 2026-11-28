@@ -234,6 +234,8 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
   box-shadow: var(--shadow-soft);
 }
 .btn-block { width: 100%; }
+.mine-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
+.mine-actions .btn { min-height: 56px; font-size: 16px; }
 .btn:disabled { opacity: 0.5; cursor: default; }
 
 .recipe-grid { display: grid; gap: 14px; margin-top: 8px; }

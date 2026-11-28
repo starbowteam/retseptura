@@ -83,7 +83,6 @@ const state = {
   servings: 4,
   method: '',
   matches: [],
-  generated: null,
   generating: false,
   history: stored('retseptura:history', []).slice(0, 30),
   chat: stored('retseptura:chat', []).slice(-40),
@@ -825,12 +824,14 @@ function renderCookingStep() {
         </button>`).join('')}
     </div>
     <p class="hint" id="method-hint" style="margin:12px 2px 0">${state.method ? 'Вид готовки выбран — можно придумывать рецепт.' : 'Выберите вид готовки, чтобы рецепт подходил.'}</p>
-    <button class="btn btn-primary btn-block" type="button" data-action="generate-recipe" style="margin-top:14px" ${state.method && state.selected.length ? '' : 'disabled'}>
-      <i class="fa-solid fa-wand-magic-sparkles"></i>Придумать рецепт из продуктов
-    </button>
-    <button class="btn btn-secondary btn-block" type="button" data-action="find-recipes" style="margin-top:10px" ${state.method && state.selected.length ? '' : 'disabled'}>
-      <i class="fa-solid fa-magnifying-glass"></i>Найти похожие в базе
-    </button>
+    <div class="mine-actions">
+      <button class="btn btn-primary" type="button" data-action="generate-recipe" ${state.method && state.selected.length ? '' : 'disabled'}>
+        <i class="fa-solid fa-wand-magic-sparkles"></i>Придумать
+      </button>
+      <button class="btn btn-secondary" type="button" data-action="find-recipes" ${state.method && state.selected.length ? '' : 'disabled'}>
+        <i class="fa-solid fa-magnifying-glass"></i>Найти
+      </button>
+    </div>
     <button class="btn btn-secondary btn-block" type="button" data-action="mine-step" data-step="1" style="margin-top:10px">Вернуться к продуктам</button>`;
 }
 
@@ -988,6 +989,7 @@ async function generateRecipe() {
     'Углеводы: число граммов на порцию',
     'Шаги: 1. конкретное действие; 2. конкретное действие; 3. конкретное действие',
   ].join('\n');
+  let generated = null;
   try {
     const data = await api('/api/chat', {
       method: 'POST',
@@ -995,15 +997,17 @@ async function generateRecipe() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ mode: 'recipe', messages: [{ role: 'user', content: prompt }], recipe: null }),
     });
-    state.generated = buildGeneratedRecipe(parseGenerated(data.text), true);
-    toast('Поварешка придумала рецепт');
+    generated = buildGeneratedRecipe(parseGenerated(data.text), true);
   } catch (error) {
-    state.generated = buildGeneratedRecipe({ title: '', minutes: 25, steps: [] }, false);
+    generated = buildGeneratedRecipe({ title: '', minutes: 25, steps: [] }, false);
     toast('Без сети — рецепт собран локально');
   } finally {
     state.generating = false;
-    state.mineStep = 3;
-    renderMine();
+    if (button) {
+      button.disabled = false;
+      button.innerHTML = '<i class="fa-solid fa-wand-magic-sparkles"></i>Придумать';
+    }
+    if (generated) showRecipe(generated);
   }
 }
 
@@ -1030,7 +1034,7 @@ async function findRecipes() {
   } catch (error) {
     toast(error.message);
   } finally {
-    if (button) { button.disabled = false; button.innerHTML = '<i class="fa-solid fa-magnifying-glass"></i>Найти похожие в базе'; }
+    if (button) { button.disabled = false; button.innerHTML = '<i class="fa-solid fa-magnifying-glass"></i>Найти'; }
   }
 }
 
@@ -1045,11 +1049,6 @@ function renderMatchesStep() {
   </div>`;
   $('#view').innerHTML = `${stepsLine(3)}
     <button class="btn btn-secondary" type="button" data-action="mine-step" data-step="2"><i class="fa-solid fa-arrow-left"></i>Изменить настройки</button>
-    ${state.generated ? `<button class="day-card" type="button" data-action="open-generated">
-      <i class="fa-solid ${iconFor(state.generated)}" aria-hidden="true"></i>
-      <span><b>${esc(state.generated.title)}</b><small>Новый рецепт только из ваших продуктов · ${state.generated.usedAI ? 'Поварешка' : 'Без сети'}</small></span>
-      <span><i class="fa-solid fa-arrow-right" aria-hidden="true"></i></span>
-    </button>` : ''}
     <h2 class="section-title">Можно приготовить</h2>
     <p class="section-sub">${state.matches.length
       ? `Рецепты на ${state.servings} порц. на ${methodName}: все выбранные продукты есть в составе. Рецепты с другим видом готовки не показываем.`
@@ -1321,7 +1320,6 @@ document.addEventListener('click', async (event) => {
       break;
     case 'find-recipes': findRecipes(); break;
     case 'generate-recipe': generateRecipe(); break;
-    case 'open-generated': if (state.generated) showRecipe(state.generated); break;
     case 'open-measures': openMeasures(); break;
     case 'close-modal': closeModal(); break;
     case 'quick': sendChat(value); break;
