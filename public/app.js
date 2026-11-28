@@ -179,6 +179,39 @@ function toast(message) {
   toast.timer = setTimeout(() => element.classList.remove('show'), 2600);
 }
 
+function showThinking(label) {
+  const element = $('#thinking');
+  if (!element) return;
+  element.innerHTML = `<div class="think-card">
+    <div class="think-orbit"><i class="fa-solid fa-wand-magic-sparkles"></i></div>
+    <b>${esc(label)}</b>
+    <small>Подбираю слова, чтобы ответить по делу</small>
+    <div class="think-bar"><span id="think-bar"></span></div>
+    <div class="think-percent" id="think-percent">0%</div>
+  </div>`;
+  element.classList.remove('hidden');
+  let value = 0;
+  clearInterval(showThinking.timer);
+  showThinking.timer = setInterval(() => {
+    value = Math.min(92, value + Math.max(2, Math.round((92 - value) / 8)));
+    const bar = $('#think-bar');
+    const percent = $('#think-percent');
+    if (bar) bar.style.width = `${value}%`;
+    if (percent) percent.textContent = `${value}%`;
+  }, 350);
+}
+
+function hideThinking() {
+  clearInterval(showThinking.timer);
+  const element = $('#thinking');
+  if (!element) return;
+  const percent = $('#think-percent');
+  const bar = $('#think-bar');
+  if (percent) percent.textContent = '100%';
+  if (bar) bar.style.width = '100%';
+  setTimeout(() => element.classList.add('hidden'), 260);
+}
+
 async function api(url, options = {}) {
   const { timeout = 15000, ...init } = options;
   const controller = new AbortController();
@@ -436,8 +469,8 @@ function renderNutrition() {
   const factor = Math.max(1, state.detailServings);
   const value = (key) => base[key] == null || base[key] === '-' ? '—' : Math.round(Number(base[key]) * factor * 10) / 10;
   const tile = (key, label) => `<div class="nutri"><b>${esc(value(key))}</b><small>${label}</small></div>`;
-  const title = $('#nutrition-title');
-  if (title) title.textContent = `КБЖУ на ${factor} порц.`;
+  const caption = $('#nutri-caption');
+  if (caption) caption.textContent = `${recipe.minutes || '—'} мин · ${factor} порций · на одну порцию`;
   const note = $('#nutrition-note');
   if (note) {
     note.textContent = base.calories != null && base.calories !== '-'
@@ -469,13 +502,10 @@ function showRecipe(recipe) {
       <h2 class="detail-title">${esc(recipe.title)}</h2>
       ${recipe.description ? `<p class="detail-desc">${esc(recipe.description)}</p>` : ''}
       ${recipe.generated ? `<p class="generated-note">Рецепт придуман Поварешкой только из выбранных вами продуктов. Без фотографии, чтобы отвечать быстрее${recipe.usedAI ? '' : ' и без сети'}. КБЖУ указано примерно на порцию.</p>` : ''}
-      <div class="detail-meta">
-        <div><i class="fa-regular fa-clock"></i>${esc(recipe.minutes || '—')} мин</div>
-        <div><i class="fa-solid fa-utensils"></i>${esc(recipe.servings || '—')} порций</div>
-      </div>
       <button class="btn btn-primary btn-block" type="button" data-action="start-cook" style="margin:0 0 22px"><i class="fa-solid fa-list-check"></i>Готовить вместе</button>
       <div class="block">
-        <h3 class="block-title" id="nutrition-title">КБЖУ на ${state.detailServings} порц.</h3>
+        <h3 class="block-title">Сведения о блюде</h3>
+        <p class="nutri-caption" id="nutri-caption">${esc(recipe.minutes || '—')} мин · ${state.detailServings} порций · на одну порцию</p>
         <div class="nutrition" id="nutrition-values">${renderNutrition()}</div>
         <p class="nutri-note" id="nutrition-note"></p>
       </div>
@@ -619,7 +649,7 @@ function renderCook() {
     <button type="button" data-action="cook-reset" aria-label="Сбросить таймер"><i class="fa-solid fa-rotate"></i></button>
   </div>
   <div class="cook-progress"><span style="width:${percent}%"></span></div>
-  <div class="cook-count">Шаг ${cook.index + 1} из ${steps.length}${cook.done.length ? ` · выполнено ${cook.done.length}` : ''}</div>
+  <div class="cook-count">Шаг ${cook.index + 1} из ${steps.length} · ${percent}% готово${cook.done.length ? ` · выполнено ${cook.done.length}` : ''}</div>
   <div class="cook-stage">
     <div class="cook-step-icon"><i class="fa-solid ${icon}" aria-hidden="true"></i></div>
     <div class="cook-step-text">${esc(step)}</div>
@@ -632,7 +662,8 @@ function renderCook() {
     <i class="fa-solid ${cook.running ? 'fa-pause' : 'fa-hourglass-half'}"></i>${cook.running ? 'Пауза' : 'Таймер'}
   </button>
   <div class="cook-swipe-hint" aria-hidden="true">
-    <span><i class="fa-solid fa-angles-left"></i>назад</span>
+    <span class="swipe-back"><i class="fa-solid fa-angles-left"></i><b>назад</b><small>свайп влево</small></span>
+    <span class="swipe-forward"><small>свайп вправо</small><b>вперёд</b><i class="fa-solid fa-angles-right"></i></span>
   </div>`;
 }
 
@@ -971,6 +1002,7 @@ async function generateRecipe() {
     button.disabled = true;
     button.innerHTML = '<i class="fa-solid fa-rotate"></i>Поварешка придумывает…';
   }
+  showThinking('Поварешка придумывает рецепт');
   const names = selectedProductNames();
   const prompt = [
     `Продукты только эти: ${names.join(', ')}. Не добавляй ничего другого, даже соль, перец, масло и воду.`,
@@ -1001,6 +1033,7 @@ async function generateRecipe() {
     toast('Без сети — рецепт собран локально');
   } finally {
     state.generating = false;
+    hideThinking();
     if (button) {
       button.disabled = false;
       button.innerHTML = '<i class="fa-solid fa-wand-magic-sparkles"></i>Придумать';
@@ -1163,6 +1196,7 @@ async function sendChat(text) {
   save('retseptura:chat', state.chat);
   const input = $('#chat-input');
   if (input) input.value = '';
+  showThinking('Поварешка думает над ответом');
   try {
     const data = await api('/api/chat', {
       method: 'POST',
@@ -1179,6 +1213,7 @@ async function sendChat(text) {
     state.chat.push({ role: 'assistant', text: error.message, error: true });
   } finally {
     state.chatBusy = false;
+    hideThinking();
     state.chat = state.chat.slice(-40);
     save('retseptura:chat', state.chat);
     renderMessages();
