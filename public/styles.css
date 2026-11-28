@@ -537,8 +537,8 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
 .detail-media.has-image img ~ .detail-source { box-shadow: var(--shadow-soft); }
 .detail-title { margin: 0 0 8px; font-size: 26px; line-height: 1.22; letter-spacing: -0.4px; }
 .detail-desc { margin: 0 0 16px; color: #6f5d4d; font-size: 16px; }
-.detail-meta { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 18px; }
-.detail-meta span { display: inline-flex; align-items: center; gap: 7px; padding: 9px 13px; border-radius: 999px; background: #f4e7d4; font-size: 15px; }
+.detail-meta { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin-bottom: 22px; }
+.detail-meta div { display: inline-flex; align-items: center; gap: 7px; padding: 9px 13px; border-radius: 999px; background: #f4e7d4; font-size: 15px; }
 .detail-meta i { color: var(--cookie-dark); }
 
 .block {
@@ -741,17 +741,6 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
 .msg { animation: rise 0.3s ease both; }
 .nutri { transition: background 0.25s ease, transform 0.25s ease; }
 .nutri-note { margin: 10px 4px 0; color: var(--muted); font-size: 13px; line-height: 1.4; }
-.time-summary { margin: 0 4px 18px; padding: 14px; border-radius: 20px; background: #f5e9d9; }
-.time-summary-title { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; color: #6f5d4d; font-size: 14px; font-weight: 700; }
-.time-summary-title i { color: var(--cookie-dark); font-size: 15px; }
-.time-summary-items { display: flex; flex-wrap: wrap; gap: 8px; }
-.time-pill { display: inline-flex; align-items: center; gap: 6px; padding: 8px 11px; border-radius: 14px; background: rgba(255, 255, 255, 0.72); border: 1px solid var(--glass-border); color: #6f5d4d; font-size: 13px; }
-.time-pill i { font-size: 13px; }
-.time-pill.prepare i { color: #8a9a5b; }
-.time-pill.cook i { color: var(--cookie-dark); }
-.time-pill.finish i { color: #b37b57; }
-.time-pill b { color: var(--cookie-dark); font-weight: 700; }
-.time-pill small { font-size: 12px; opacity: 0.85; }
 .filter-label { display: flex; align-items: center; gap: 8px; margin: 16px 4px -4px; color: #6f5d4d; font-size: 14px; font-weight: 700; }
 .filter-label i { color: var(--cookie-dark); font-size: 15px; }
 .chips-small { padding-top: 8px; }
@@ -942,7 +931,6 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
   animation: float 3.2s ease-in-out infinite;
 }
 @keyframes float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-7px); } }
-.cook-phase { margin-top: 18px; color: var(--cookie-dark); font-size: 14px; font-weight: 700; letter-spacing: 0.3px; text-transform: uppercase; }
 .cook-step-text { margin: 12px 0 20px; font-size: clamp(21px, 5.4vw, 27px); line-height: 1.38; font-weight: 700; letter-spacing: -0.3px; max-width: 460px; animation: rise 0.32s ease both; }
 .cook-timer { font-size: 44px; font-weight: 800; letter-spacing: -1px; color: var(--cookie-dark); font-variant-numeric: tabular-nums; }
 .cook-timer small { display: block; font-size: 13px; font-weight: 600; letter-spacing: 0; color: var(--muted); margin-top: 2px; }

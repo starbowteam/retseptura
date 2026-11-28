@@ -1,6 +1,6 @@
 /* Офлайн-оболочка: интерфейс и вся база рецептов доступны без сети.
  * Чат и генерация рецепта обращаются к серверу только когда он есть. */
-const CACHE = 'retseptura-shell-v13';
+const CACHE = 'retseptura-shell-v15';
 const SHELL = [
   '/', '/index.html', '/styles.css', '/app.js', '/products.js', '/icons.js', '/data.js',
   '/icon.svg', '/icon.png', '/icon-192.png', '/icon-512.png', '/manifest.webmanifest',

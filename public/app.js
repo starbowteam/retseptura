@@ -29,8 +29,6 @@ function rememberGenerated(recipe) {
 const METHOD_LABELS = { pan: 'Сковорода', airfryer: 'Аэрогриль', pot: 'Кастрюля', multicooker: 'Мультиварка' };
 const METHOD_ICONS = { pan: 'fa-fire-burner', airfryer: 'fa-wind', pot: 'fa-kitchen-set', multicooker: 'fa-gear' };
 const METHOD_HINTS = { pan: 'Жарим', airfryer: 'Готовим воздухом', pot: 'Варим', multicooker: 'Томим' };
-const PHASE_LABELS = { prepare: 'Подготовка', cook: 'Готовка', finish: 'Подача' };
-const PHASE_ICONS = { prepare: 'fa-bowl-food', cook: 'fa-fire-burner', finish: 'fa-utensils' };
 const CATEGORY_ICONS = window.Icons?.CATEGORY_ICONS || {
   'Супы': 'fa-bowl-food', 'Салаты': 'fa-leaf', 'Завтраки': 'fa-egg', 'Выпечка': 'fa-bread-slice',
   'Десерты': 'fa-cookie-bite', 'Мясо': 'fa-drumstick-bite', 'Рыба': 'fa-fish', 'Овощи': 'fa-carrot',
@@ -431,25 +429,6 @@ function formatQty(item, servings, base) {
   return `${String(value).replace('.', ',')} ${item.unit || ''}`.trim();
 }
 
-function renderTimeSummary() {
-  const recipe = state.detail;
-  if (!recipe) return '';
-  const groups = new Map();
-  (recipe.stepMinutes || []).forEach((minutes, index) => {
-    const phase = recipe.stepPhases?.[index] || 'cook';
-    groups.set(phase, (groups.get(phase) || 0) + (Number(minutes) || 0));
-  });
-  const parts = [...groups.entries()].filter(([, minutes]) => minutes > 0);
-  if (!parts.length) return '';
-  return `<div class="time-summary">
-    <div class="time-summary-title"><i class="fa-solid fa-clock-four" aria-hidden="true"></i>Сколько занимает</div>
-    <div class="time-summary-items">${parts.map(([phase, minutes]) => `<span class="time-pill ${phase}">
-      <i class="fa-solid ${PHASE_ICONS[phase] || 'fa-fire-burner'}" aria-hidden="true"></i>
-      <b>${esc(PHASE_LABELS[phase] || 'Готовка')}</b><small>${Number(minutes)} мин</small>
-    </span>`).join('')}</div>
-  </div>`;
-}
-
 function renderNutrition() {
   const recipe = state.detail;
   if (!recipe) return '';
@@ -491,11 +470,9 @@ function showRecipe(recipe) {
       ${recipe.description ? `<p class="detail-desc">${esc(recipe.description)}</p>` : ''}
       ${recipe.generated ? `<p class="generated-note">Рецепт придуман Поварешкой только из выбранных вами продуктов. Без фотографии, чтобы отвечать быстрее${recipe.usedAI ? '' : ' и без сети'}. КБЖУ указано примерно на порцию.</p>` : ''}
       <div class="detail-meta">
-        <span><i class="fa-regular fa-clock"></i>${esc(recipe.minutes || '—')} мин</span>
-        <span><i class="fa-solid fa-utensils"></i>${esc(recipe.servings || '—')} порций</span>
-        <span><i class="fa-solid fa-signal"></i>${esc(recipe.difficulty || 'Просто')}</span>
+        <div><i class="fa-regular fa-clock"></i>${esc(recipe.minutes || '—')} мин</div>
+        <div><i class="fa-solid fa-utensils"></i>${esc(recipe.servings || '—')} порций</div>
       </div>
-      ${renderTimeSummary()}
       <button class="btn btn-primary btn-block" type="button" data-action="start-cook" style="margin:0 0 22px"><i class="fa-solid fa-list-check"></i>Готовить вместе</button>
       <div class="block">
         <h3 class="block-title" id="nutrition-title">КБЖУ на ${state.detailServings} порц.</h3>
@@ -520,13 +497,12 @@ function showRecipe(recipe) {
       <div class="block">
         <h3 class="block-title">Как готовить</h3>
         ${(recipe.steps || []).map((step, index) => {
-          const phase = recipe.stepPhases?.[index] || 'cook';
           const icon = recipe.stepIcons?.[index] || stepIconFor(step, index, recipe.primaryMethod || recipe.method);
           const minutes = recipe.stepMinutes?.[index];
           return `<div class="step-row">
             <div class="step-num"><i class="fa-solid ${icon}" aria-hidden="true"></i></div>
             <div class="step-content">
-              <div class="step-label">Шаг ${index + 1} · ${PHASE_LABELS[phase]}${minutes ? ` · ${minutes} мин` : ''}</div>
+              <div class="step-label">Шаг ${index + 1}${minutes ? ` · ${minutes} мин` : ''}</div>
               <div class="step-text">${esc(step)}</div>
             </div>
           </div>`;
@@ -634,7 +610,6 @@ function renderCook() {
   if (cook.finished) { renderCookFinish(); return; }
   const steps = cook.recipe.steps || [];
   const step = steps[cook.index] || '';
-  const phase = cook.recipe.stepPhases?.[cook.index] || 'cook';
   const icon = cook.recipe.stepIcons?.[cook.index] || stepIconFor(step, cook.index, cook.recipe.primaryMethod || cook.recipe.method);
   const percent = Math.round((cook.index / Math.max(1, steps.length)) * 100);
   const minutes = cookMinutes(cook.index);
@@ -647,7 +622,6 @@ function renderCook() {
   <div class="cook-count">Шаг ${cook.index + 1} из ${steps.length}${cook.done.length ? ` · выполнено ${cook.done.length}` : ''}</div>
   <div class="cook-stage">
     <div class="cook-step-icon"><i class="fa-solid ${icon}" aria-hidden="true"></i></div>
-    <div class="cook-phase">${PHASE_LABELS[phase] || 'Готовка'}</div>
     <div class="cook-step-text">${esc(step)}</div>
     <div class="cook-timer ${cook.running ? 'running' : ''}" id="cook-timer">
       <span id="cook-timer-value">${cook.remaining > 0 ? formatClock(cook.remaining) : '—'}</span>
@@ -659,7 +633,6 @@ function renderCook() {
   </button>
   <div class="cook-swipe-hint" aria-hidden="true">
     <span><i class="fa-solid fa-angles-left"></i>назад</span>
-    <span>вперёд<i class="fa-solid fa-angles-right"></i></span>
   </div>`;
 }
 
@@ -977,11 +950,9 @@ function buildGeneratedRecipe(ai, usedAI) {
     cuisine: null,
     minutes,
     servings: state.servings,
-    difficulty: 'Просто',
     ingredients: names.map((name) => ({ name, qty: null, original: 'по вкусу', unit: '', scaling: 'linear' })),
     steps,
     stepMinutes: steps.map(() => Math.max(3, Math.round(minutes / count))),
-    stepPhases: steps.map((_, index) => index === 0 ? 'prepare' : index === count - 1 ? 'finish' : 'cook'),
     stepIcons,
     nutrition,
     nutritionBasis: 'portion',
