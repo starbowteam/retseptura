@@ -1072,7 +1072,7 @@ def main() -> None:
     payload = {
         "meta": {
             "title": "Рецептура",
-            "owner": "Надежда Аришина",
+            "owner": "Домашняя коллекция",
             "count": len(recipes),
             "sources": [
                 {"name": "UniTools World Recipes", "url": "https://theunitools.com/en/data", "license": "CC BY-SA 4.0"},

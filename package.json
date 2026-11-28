@@ -2,7 +2,7 @@
   "name": "retseptura",
   "version": "1.0.0",
   "private": true,
-  "description": "Рецептура — тёплое приложение с рецептами для Надежды Аришиной",
+  "description": "Рецептура — тёплое приложение с домашними рецептами",
   "type": "commonjs",
   "scripts": {
     "start": "node server.js",

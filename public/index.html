@@ -2,12 +2,12 @@
 <html lang="ru">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
   <meta name="theme-color" content="#FBF5EC">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
   <meta name="apple-mobile-web-app-title" content="Рецептура">
-  <meta name="description" content="Рецептура — добрые и понятные рецепты для Надежды Аришиной">
+  <meta name="description" content="Рецептура — добрые и понятные домашние рецепты">
   <title>Рецептура</title>
   <link rel="manifest" href="/manifest.webmanifest">
   <link rel="apple-touch-icon" href="/icon.png">
@@ -21,7 +21,7 @@
       <div class="brand-mark"><i class="fa-solid fa-bowl-food" aria-hidden="true"></i></div>
       <div class="brand-text">
         <h1>Рецептура</h1>
-        <p>Для Надежды Аришиной</p>
+        <p>Готовим вместе</p>
       </div>
       <div class="topbar-note"><i class="fa-solid fa-heart" aria-hidden="true"></i></div>
     </header>
@@ -41,13 +41,21 @@
         <i class="fa-solid fa-comments" aria-hidden="true"></i>
         <span>Чат</span>
       </button>
+      <button class="tab" type="button" data-tab="favorites" aria-label="Избранное">
+        <i class="fa-solid fa-heart" aria-hidden="true"></i>
+        <span>Избранное</span>
+      </button>
     </nav>
   </div>
 
   <div id="sheet" class="sheet hidden" role="dialog" aria-modal="true" aria-label="Рецепт"></div>
+  <div id="cook" class="cook hidden" role="dialog" aria-modal="true" aria-label="Режим готовки"></div>
+  <div id="modal" class="modal hidden" role="dialog" aria-modal="true" aria-label="Дополнительно"></div>
+  <div id="compare-bar" class="compare-bar hidden"></div>
   <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
   <script src="/products.js"></script>
+  <script src="/data.js"></script>
   <script src="/app.js"></script>
 </body>
 </html>

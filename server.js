@@ -22,7 +22,7 @@ const PUBLIC = path.join(ROOT, 'public');
 const DATA_FILE = path.join(ROOT, 'data', 'recipes.json');
 
 const SYSTEM_PROMPT = [
-  'Ты — Поварешка, добрый и уважительный помощник по кухне для Надежды Аришиной, которой 75 лет.',
+  'Ты — Поварешка, добрый и уважительный помощник по кухне.',
   'Отвечай только по-русски, простым и понятным языком, короткими предложениями, обычно 2–5 предложений.',
   'Обращайся на «вы». Будь теплой, но деловой: пользователь любит готовить и ценит ясные советы.',
   'Давай конкретные меры, время и последовательность действий, если это нужно.',
@@ -107,7 +107,7 @@ const METHOD_LABELS = { pan: 'Сковорода', airfryer: 'Аэрогриль
 
 /* Подбор «Свой рецепт»: показываем только рецепты, где есть ВСЕ выбранные продукты.
  * Процент честный: 100% означает полное покрытие выбора, а не сходство по одному продукту.
- * Способ готовки — жёсткий фильтр по основному способу из рецепта.
+ * Вид готовки — жёсткий фильтр по основному способу из рецепта.
  */
 function productWords(value) {
   return norm(value).split(' ').filter(Boolean);
@@ -223,6 +223,18 @@ function readBody(req, maxBytes = 20000) {
   });
 }
 
+const replyCache = new Map();
+const REPLY_TTL = 10 * 60 * 1000;
+function cacheGet(key) {
+  const entry = replyCache.get(key);
+  if (!entry || Date.now() > entry.expires) { replyCache.delete(key); return null; }
+  return entry.text;
+}
+function cacheSet(key, text) {
+  if (replyCache.size > 100) replyCache.delete(replyCache.keys().next().value);
+  replyCache.set(key, { text, expires: Date.now() + REPLY_TTL });
+}
+
 const rateLimit = new Map();
 function allowChat(ip) {
   const now = Date.now();
@@ -252,8 +264,15 @@ async function handleChat(req, res) {
     const ingredients = Array.isArray(body.recipe.ingredients)
       ? body.recipe.ingredients.slice(0, 30).map((item) => item.name).join(', ')
       : '';
-    system += ` Сейчас Надежда смотрит рецепт «${body.recipe.title.slice(0, 150)}». Ингредиенты: ${ingredients.slice(0, 1000)}. Учитывайте это, если вопрос относится к рецепту.`;
+    system += ` Сейчас открыт рецепт «${body.recipe.title.slice(0, 150)}». Ингредиенты: ${ingredients.slice(0, 1000)}. Учитывайте это, если вопрос относится к рецепту.`;
   }
+  const mode = body.mode === 'recipe' ? 'recipe' : 'chat';
+  const key = [mode, system, messages.map((message) => `${message.role}:${message.content}`).join('\n')].join('|');
+  const cached = cacheGet(key);
+  if (cached) return sendJson(res, 200, { text: cached, cached: true });
+
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 12000);
   try {
     const response = await fetch(`${BASE_URL}/v1/messages`, {
       method: 'POST',
@@ -262,7 +281,14 @@ async function handleChat(req, res) {
         'anthropic-version': '2023-06-01',
         'content-type': 'application/json',
       },
-      body: JSON.stringify({ model: MODEL, max_tokens: 600, system, messages }),
+      signal: controller.signal,
+      body: JSON.stringify({
+        model: MODEL,
+        max_tokens: mode === 'recipe' ? 520 : 280,
+        temperature: 0.2,
+        system,
+        messages,
+      }),
     });
     const data = await response.json();
     if (!response.ok) {
@@ -270,9 +296,16 @@ async function handleChat(req, res) {
       return sendJson(res, 502, { error: `Поварешка пока не отвечает: ${String(detail).slice(0, 250)}` });
     }
     const text = (data.content || []).filter((part) => part.type === 'text').map((part) => part.text).join('\n').trim();
-    return sendJson(res, 200, { text: text || 'Попробуйте задать вопрос ещё раз.' });
+    const answer = text || 'Попробуйте задать вопрос ещё раз.';
+    cacheSet(key, answer);
+    return sendJson(res, 200, { text: answer });
   } catch (error) {
+    if (error && error.name === 'AbortError') {
+      return sendJson(res, 504, { error: 'Поварешка долго думает. Попробуйте ещё раз.' });
+    }
     return sendJson(res, 502, { error: 'Не удалось связаться с Поварешкой. Проверьте интернет и настройки.' });
+  } finally {
+    clearTimeout(timeout);
   }
 }
 
