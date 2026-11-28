@@ -142,6 +142,7 @@ def main():
         enriched.append({**recipe, 'icon': icon})
 
     categories = sorted({r.get('category') for r in recipes if r.get('category')}, key=lambda value: value.lower())
+    categories.append('Правильное питание')
     dump(OUT / 'meta.json', {
         'categories': categories,
         'methods': METHODS,

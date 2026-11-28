@@ -29,17 +29,17 @@ const CATEGORY_ICONS = window.Icons?.CATEGORY_ICONS || {
 };
 const CATEGORY_CHIP_ICONS = {
   'Все': 'fa-table-cells', 'Русская кухня': 'fa-bowl-food', 'Я смотрел(а)': 'fa-clock-rotate-left',
+  'Правильное питание': 'fa-seedling',
   ...CATEGORY_ICONS,
 };
 const DISH_ICONS = {
   soup: 'fa-bowl-food', porridge: 'fa-bowl-rice', casserole: 'fa-plate-wheat',
   salad: 'fa-leaf', baking: 'fa-bread-slice',
 };
-const FALLBACK_CATEGORIES = ['Русская кухня', 'Завтраки', 'Супы', 'Салаты', 'Мясо', 'Выпечка', 'Десерты', 'Рыба', 'Овощи', 'Напитки', 'Основное'];
+const FALLBACK_CATEGORIES = ['Русская кухня', 'Завтраки', 'Супы', 'Салаты', 'Мясо', 'Выпечка', 'Десерты', 'Рыба', 'Овощи', 'Напитки', 'Основное', 'Правильное питание'];
 const DISH_CHIPS = [['', 'Любое блюдо'], ['soup', 'Суп'], ['porridge', 'Каша'], ['casserole', 'Запеканка'], ['salad', 'Салат'], ['baking', 'Выпечка']];
 const TIME_CHIPS = [[0, 'Любое время'], [15, 'До 15 мин'], [30, 'До 30 мин'], [60, 'До 60 мин']];
 const CALORIE_CHIPS = [[0, 'Любая КБЖУ'], [200, 'До 200 ккал'], [400, 'До 400 ккал'], [600, 'До 600 ккал']];
-const COOK_PRESETS = [['Маринад', 30], ['Отстой', 15], ['Замачивание', 60]];
 const QUICK_QUESTIONS = [
   'Как варить борщ?',
   'Чем заменить яйца?',
@@ -73,6 +73,7 @@ const state = {
   offset: 0,
   loading: false,
   dataReady: false,
+  dayRecipeId: null,
   favorites: stored('retseptura:favorites', []),
   cardServings: stored('retseptura:card-servings', {}),
   selected: [],
@@ -85,7 +86,6 @@ const state = {
   generated: null,
   generating: false,
   history: stored('retseptura:history', []).slice(0, 30),
-  compare: [],
   chat: stored('retseptura:chat', []).slice(-40),
   chatRecipe: null,
   chatBusy: false,
@@ -94,7 +94,7 @@ const state = {
   pendingServings: null,
   cook: {
     active: false, recipe: null, index: 0, done: [], remaining: 0,
-    running: false, timer: null, wake: null, preset: '', finished: false,
+    running: false, timer: null, wake: null, finished: false,
   },
 };
 
@@ -132,7 +132,6 @@ function media(recipe, large = false) {
 
 function recipeCard(recipe, badge = '') {
   const favorite = state.favorites.includes(recipe.id);
-  const comparing = state.compare.includes(recipe.id);
   const servings = state.cardServings[recipe.id] || recipe.servings || 4;
   return `<div class="recipe-card" data-id="${attr(recipe.id)}">
     <button class="card-main" type="button" data-action="open-recipe" data-id="${attr(recipe.id)}">
@@ -150,7 +149,6 @@ function recipeCard(recipe, badge = '') {
     </button>
     <div class="card-tools">
       <button class="card-tool ${favorite ? 'active' : ''}" type="button" data-action="toggle-favorite-card" data-id="${attr(recipe.id)}" data-fav-id="${attr(recipe.id)}" aria-label="В избранное"><i class="fa-solid fa-heart"></i></button>
-      <button class="card-tool ${comparing ? 'active' : ''}" type="button" data-action="toggle-compare" data-id="${attr(recipe.id)}" data-compare-id="${attr(recipe.id)}" aria-label="Сравнить"><i class="fa-solid fa-scale-balanced"></i></button>
     </div>
     <div class="card-foot">
       <div class="card-servings" data-serving-id="${attr(recipe.id)}">
@@ -211,9 +209,7 @@ function setTab(tab) {
 function dayCard() {
   const cards = window.RecipeData?.state.cards || [];
   if (!cards.length) return '';
-  const d = new Date();
-  const seed = d.getFullYear() * 10000 + (d.getMonth() + 1) * 100 + d.getDate();
-  const recipe = cards[seed % cards.length];
+  const recipe = cards.find((item) => item.id === state.dayRecipeId) || cards[0];
   return `<button class="day-card" type="button" data-action="recipe-day" data-id="${attr(recipe.id)}">
     <i class="fa-solid fa-calendar-day" aria-hidden="true"></i>
     <span><b>Рецепт дня</b><small>${esc(recipe.title)}</small></span>
@@ -296,7 +292,7 @@ function openFilters() {
       <h4><i class="fa-solid fa-gauge-high" aria-hidden="true"></i>Порядок и сезон</h4>
       <div class="chips chips-small">
         <button class="chip ${state.season ? 'active' : ''}" type="button" data-action="toggle-season"><i class="fa-solid fa-seedling" aria-hidden="true"></i>Сезонное</button>
-        <button class="chip ${state.sort === 'fast' ? 'active' : ''}" type="button" data-action="set-sort"><i class="fa-solid fa-gauge-high" aria-hidden="true"></i>${state.sort === 'fast' ? 'Сначала быстрые' : 'По популярности'}</button>
+        <button class="chip ${state.sort === 'fast' ? 'active' : ''}" type="button" data-action="set-sort"><i class="fa-solid ${state.sort === 'fast' ? 'fa-gauge-high' : 'fa-shuffle'}" aria-hidden="true"></i>${state.sort === 'fast' ? 'Сначала быстрые' : 'Случайно'}</button>
       </div>
     </div>
     <div class="filter-actions">
@@ -395,7 +391,6 @@ function renderRecipeList() {
   $('#recipe-more').innerHTML = state.offset < state.total
     ? '<button class="btn btn-secondary btn-block load-more" type="button" data-action="load-more"><i class="fa-solid fa-plus"></i>Показать ещё</button>'
     : `<p class="hint" style="text-align:center;margin-top:18px">Вы посмотрели все рецепты (${state.total})</p>`;
-  renderCompareBar();
 }
 
 function emptyState(icon, title, text, buttonText, action) {
@@ -593,7 +588,6 @@ function openCook(recipe) {
   cook.index = Math.max(0, recipe.steps.findIndex((_, index) => !cook.done.includes(index)));
   if (cook.index >= recipe.steps.length) cook.index = recipe.steps.length - 1;
   cook.remaining = cookMinutes(cook.index) * 60;
-  cook.preset = '';
   cook.finished = false;
   stopCookTimer();
   cook.active = true;
@@ -635,18 +629,12 @@ function renderCook() {
     <div class="cook-step-text">${esc(step)}</div>
     <div class="cook-timer ${cook.running ? 'running' : ''}" id="cook-timer">
       <span id="cook-timer-value">${cook.remaining > 0 ? formatClock(cook.remaining) : '—'}</span>
-      <small>${cook.preset ? esc(cook.preset) : minutes ? `По рецепту: ${minutes} мин` : 'Таймер не задан'}</small>
+      <small>${minutes ? `По рецепту: ${minutes} мин` : 'Таймер не задан'}</small>
     </div>
   </div>
-  <div class="cook-presets">
-    ${COOK_PRESETS.map(([label, value]) => `<button type="button" data-action="cook-preset" data-label="${attr(label)}" data-minutes="${value}"><i class="fa-solid fa-hourglass-half"></i> ${esc(label)} ${value} мин</button>`).join('')}
-  </div>
-  <div class="cook-controls">
-    <button class="btn btn-secondary" type="button" data-action="cook-prev" ${cook.index === 0 ? 'disabled' : ''}><i class="fa-solid fa-angles-left"></i>Назад</button>
-    <button class="btn btn-primary" type="button" data-action="cook-timer"><i class="fa-solid ${cook.running ? 'fa-pause' : 'fa-play'}"></i>${cook.running ? 'Пауза' : cook.remaining > 0 ? 'Вперёд' : 'Таймер'}</button>
-    <button class="btn ${cook.index === steps.length - 1 ? 'btn-primary' : 'btn-secondary'}" type="button" data-action="cook-next">${cook.index === steps.length - 1 ? 'Готово!<i class="fa-solid fa-check"></i>' : 'Дальше<i class="fa-solid fa-angles-right"></i>'}</button>
-  </div>
-  <p class="cook-hint">Свайп влево — следующий шаг, вправо — предыдущий. Экран не гаснет, пока открыт режим готовки.</p>`;
+  <button class="btn btn-primary btn-block cook-timer-btn" type="button" data-action="cook-timer">
+    <i class="fa-solid ${cook.running ? 'fa-pause' : 'fa-hourglass-half'}"></i>${cook.running ? 'Пауза' : 'Таймер'}
+  </button>`;
 }
 
 const COOK_PRAISE = [
@@ -675,7 +663,6 @@ function cookAgain() {
   cook.done = [];
   cook.index = 0;
   cook.remaining = cookMinutes(0) * 60;
-  cook.preset = '';
   cook.finished = false;
   stopCookTimer();
   requestWake();
@@ -748,7 +735,6 @@ function cookGo(delta) {
   save(`retseptura:cook:${cook.recipe.id}`, cook.done);
   cook.index = next;
   cook.remaining = cookMinutes(next) * 60;
-  cook.preset = '';
   stopCookTimer();
   renderCook();
 }
@@ -946,12 +932,19 @@ function buildGeneratedRecipe(ai, usedAI) {
     carbs: Number(ai.nutrition?.carbs) || fallbackNutrition.carbs,
   };
   const stepIcons = steps.map((step, index) => stepIconFor(step, index, state.method));
+  const hero = names[0] || 'Ужин';
+  const partner = names[1] || METHOD_LABELS[state.method] || 'компания';
+  const fallbackTitle = `${hero} и ${partner} устроили кулинарный сюрприз`;
+  const rawTitle = String(ai.title || '').trim();
+  const dryTitle = !rawTitle || /^рецепт из[\s:]/i.test(rawTitle)
+    || (names.length > 1 && names.every((name) => rawTitle.toLowerCase().includes(name.toLowerCase())));
+  const title = dryTitle ? fallbackTitle : rawTitle;
   return {
     id: `ai-${Date.now()}`,
-    title: ai.title || `Рецепт из ${names.slice(0, 2).join(' и ')}`,
+    title,
     description: 'Придумано Поварешкой только из выбранных вами продуктов.',
     image: null,
-    icon: iconFor({ title: ai.title || names.join(' '), ingredients: names, category: 'Свой рецепт' }),
+    icon: iconFor({ title, ingredients: names, category: 'Свой рецепт' }),
     category: 'Свой рецепт',
     cuisine: null,
     minutes,
@@ -981,22 +974,24 @@ async function generateRecipe() {
   }
   const names = selectedProductNames();
   const prompt = [
-    'Придумай простой домашний рецепт. Отвечай коротко, только строками, без разметки.',
-    `Продукты только эти: ${names.join(', ')}. Других не добавляй.`,
+    `Продукты только эти: ${names.join(', ')}. Не добавляй ничего другого, даже соль, перец, масло и воду.`,
     `Вид готовки: ${METHOD_LABELS[state.method]}. Порций: ${state.servings}.`,
+    'Придумай правдоподобный домашний рецепт, а не шаблон. Шаги должны быть разными конкретными действиями: что делать, в чём, сколько минут и до какого состояния.',
+    'Не пиши «подготовьте продукты», «перемешайте», «подавайте горячим», «готовьте до готовности» и другие пустые фразы.',
+    'Сделай 5–7 коротких шагов по делу, без повторов.',
+    'Название придумай короткое, образное и смешное: с игрой слов или персонажем. Не перечисляй продукты через запятую и не пиши сухо «Рецепт из картофеля и моркови». Например: «Картошка пошла в гости к моркови».',
     'Название: ...',
     'Время: число минут',
-    'Ингредиенты: только выбранные продукты через запятую',
     'Калории: число на порцию',
     'Белки: число граммов на порцию',
     'Жиры: число граммов на порцию',
     'Углеводы: число граммов на порцию',
-    'Шаги: 1. первый шаг; 2. второй шаг; 3. третий шаг',
+    'Шаги: 1. конкретное действие; 2. конкретное действие; 3. конкретное действие',
   ].join('\n');
   try {
     const data = await api('/api/chat', {
       method: 'POST',
-      timeout: 9000,
+      timeout: 45000,
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ mode: 'recipe', messages: [{ role: 'user', content: prompt }], recipe: null }),
     });
@@ -1060,43 +1055,6 @@ function renderMatchesStep() {
       ? `Рецепты на ${state.servings} порц. на ${methodName}: все выбранные продукты есть в составе. Рецепты с другим видом готовки не показываем.`
       : 'Ничего не нашлось с таким набором продуктов и видом готовки.'}</p>
     <div class="recipe-grid">${state.matches.map((recipe) => recipeCard(recipe, '100% ваших продуктов')).join('') || empty}</div>`;
-}
-
-/* --- Сравнение --- */
-function renderCompareBar() {
-  const bar = $('#compare-bar');
-  if (!bar) return;
-  if (!state.compare.length) { bar.classList.add('hidden'); bar.classList.remove('show'); return; }
-  bar.classList.remove('hidden');
-  requestAnimationFrame(() => bar.classList.add('show'));
-  bar.innerHTML = `<span>Выбрано для сравнения: ${state.compare.length} из 2</span>
-    <button type="button" data-action="open-compare">Сравнить</button>
-    <button class="clear" type="button" data-action="clear-compare"><i class="fa-solid fa-xmark"></i></button>`;
-}
-
-async function openCompare() {
-  if (state.compare.length < 2) { toast('Выберите два рецепта'); return; }
-  openModal('<div class="skeleton-line"></div><div class="skeleton-line short"></div>');
-  try {
-    const recipes = await Promise.all(state.compare.map((id) => window.RecipeData.getRecipe(id)));
-    const column = (recipe) => {
-      const nutrition = recipe.nutrition || {};
-      return `<div class="compare-col">
-        <h4>${esc(recipe.title)}</h4>
-        <p><b>${esc(recipe.minutes || '—')} мин</b> · ${esc(recipe.servings || '—')} порц.</p>
-        <p>Калории на порцию: <b>${esc(nutrition.calories ?? '—')}</b></p>
-        <p>Белки: <b>${esc(nutrition.protein ?? '—')} г</b></p>
-        <p>Жиры: <b>${esc(nutrition.fat ?? '—')} г</b></p>
-        <p>Углеводы: <b>${esc(nutrition.carbs ?? '—')} г</b></p>
-        <p>Вид готовки: <b>${esc(METHOD_LABELS[recipe.primaryMethod] || '—')}</b></p>
-      </div>`;
-    };
-    openModal(`<div class="modal-head"><h3>Сравнение рецептов</h3><button type="button" data-action="close-modal"><i class="fa-solid fa-xmark"></i></button></div>
-      <div class="compare-grid">${recipes.map(column).join('')}</div>`);
-  } catch (error) {
-    toast(error.message);
-    closeModal();
-  }
 }
 
 /* --- Меры и пересчёт --- */
@@ -1208,7 +1166,7 @@ async function sendChat(text) {
   try {
     const data = await api('/api/chat', {
       method: 'POST',
-      timeout: 14000,
+      timeout: 45000,
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         mode: 'chat',
@@ -1246,15 +1204,6 @@ function toggleFavorite(id) {
   save('retseptura:favorites', state.favorites);
   syncFavorite(id);
   if (state.tab === 'favorites') loadRecipes(true);
-}
-
-function toggleCompare(id) {
-  const index = state.compare.indexOf(id);
-  if (index >= 0) state.compare.splice(index, 1);
-  else if (state.compare.length < 2) state.compare.push(id);
-  else { state.compare = [state.compare[1], id]; }
-  document.querySelectorAll('[data-compare-id]').forEach((button) => button.classList.toggle('active', state.compare.includes(button.dataset.compareId)));
-  renderCompareBar();
 }
 
 document.addEventListener('click', async (event) => {
@@ -1297,9 +1246,6 @@ document.addEventListener('click', async (event) => {
     }
     case 'toggle-favorite':
     case 'toggle-favorite-card': toggleFavorite(id); break;
-    case 'toggle-compare': toggleCompare(id); break;
-    case 'open-compare': openCompare(); break;
-    case 'clear-compare': state.compare = []; renderCompareBar(); document.querySelectorAll('[data-compare-id]').forEach((button) => button.classList.remove('active')); break;
     case 'card-serving': {
       const box = element.closest('.card-servings');
       const current = Number(box?.querySelector('.value')?.textContent) || state.cardServings[id] || 4;
@@ -1343,13 +1289,7 @@ document.addEventListener('click', async (event) => {
       break;
     }
     case 'cook-timer': if (state.cook.running) { stopCookTimer(); renderCook(); } else startCookTimer(); break;
-    case 'cook-reset': stopCookTimer(); state.cook.remaining = cookMinutes(state.cook.index) * 60; state.cook.preset = ''; renderCook(); break;
-    case 'cook-preset':
-      stopCookTimer();
-      state.cook.remaining = Number(minutes) * 60;
-      state.cook.preset = label;
-      renderCook();
-      break;
+    case 'cook-reset': stopCookTimer(); state.cook.remaining = cookMinutes(state.cook.index) * 60; renderCook(); break;
     case 'mine-step': state.mineStep = Number(step); renderMine(); break;
     case 'set-product-category': state.productCategory = value; renderProductStep(); break;
     case 'toggle-product': {
@@ -1449,6 +1389,8 @@ async function loadData() {
     await window.RecipeData.load();
     state.dataReady = true;
     state.meta = window.RecipeData.state.meta;
+    const cards = window.RecipeData.state.cards || [];
+    state.dayRecipeId = cards.length ? cards[Math.floor(Math.random() * cards.length)].id : null;
   } catch {
     try { state.meta = await api('/api/meta'); } catch { /* запасной список */ }
   }
@@ -1474,10 +1416,7 @@ async function init() {
   setTab('recipes');
 
   const params = new URLSearchParams(location.search);
-  if (params.get('action') === 'recipe-day') {
-    const card = (window.RecipeData.state.cards || [])[new Date().getDate() % Math.max(1, (window.RecipeData.state.cards || []).length)];
-    if (card) openRecipe(card.id);
-  }
+  if (params.get('action') === 'recipe-day' && state.dayRecipeId) openRecipe(state.dayRecipeId);
   if (params.get('action') === 'cook-last' && state.history.length) {
     openRecipe(state.history[0]).then(() => { if (state.detail) openCook(state.detail); });
   }

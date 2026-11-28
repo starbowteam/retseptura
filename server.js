@@ -1,5 +1,5 @@
 /* Рецептура — маленький сервер без внешних зависимостей.
- * Раздаёт приложение и делает запросы к Поварешке через Token Shop.
+ * Раздаёт приложение и делает запросы к Поварешке через Zveno AI.
  * Ключ ИИ читается только из .env / переменных окружения и никогда не уходит в браузер.
  */
 
@@ -13,9 +13,10 @@ const zlib = require('node:zlib');
 try { process.loadEnvFile('.env'); } catch { /* .env необязателен, можно передать переменные окружения */ }
 
 const PORT = Number(process.env.PORT || 3000);
-const BASE_URL = (process.env.ANTHROPIC_BASE_URL || 'https://token-shop.online').replace(/\/$/, '');
-const API_KEY = process.env.ANTHROPIC_API_KEY || '';
-const MODEL = process.env.ANTHROPIC_MODEL || 'claude-haiku-4-5-20251001';
+const BASE_URL = (process.env.ZVENO_BASE_URL || process.env.AI_BASE_URL || 'https://api.zveno.ai/v1').replace(/\/$/, '');
+const API_KEY = process.env.ZVENO_API_KEY || process.env.AI_API_KEY || '';
+const MODEL = process.env.ZVENO_MODEL || process.env.AI_MODEL || 'deepseek/deepseek-v4.1-flash';
+const AI_TIMEOUT = Number(process.env.AI_TIMEOUT || 40000);
 
 const ROOT = __dirname;
 const PUBLIC = path.join(ROOT, 'public');
@@ -30,6 +31,26 @@ const SYSTEM_PROMPT = [
   'Если вопрос не связан с готовкой, вежливо скажи, что ты поможешь с рецептом или кухонным вопросом.',
   'Не выдумывай непроверенные медицинские советы. При сомнениях посоветуйте свежесть продуктов и осторожность.',
 ].join(' ');
+
+const RECIPE_PROMPT = [
+  'Ты — Поварешка. Придумай конкретный домашний рецепт, а не набор общих фраз.',
+  'Используй только перечисленные пользователем продукты. Не добавляй другие продукты, даже соль, перец, масло или воду, если их не выбрали.',
+  'Учитывай выбранный вид готовки: действия должны подходить именно ему. Если продуктов мало, придумай простой, но правдоподобный способ их соединить.',
+  'Каждый шаг должен быть отдельным действием с конкретным предметом, приёмом и временем или признаком готовности.',
+  'Не пиши шаблоны вроде «подготовьте продукты», «перемешайте всё», «подавайте горячим», «готовьте до готовности».',
+  'Не повторяй один и тот же шаг разными словами. Опиши последовательность так, чтобы человек действительно смог готовить.',
+  'Название придумай короткое, образное и смешное: с игрой слов, персонажем или неожиданным сравнением. Не перечисляй продукты через запятую и не пиши сухо «Рецепт из картофеля и моркови».',
+  'Примеры стиля: «Картошка пошла в поход к моркови», «Лук признался в любви кастрюле», «Суп, который обогнал соседа по лестнице».',
+  'Отвечай только по-русски, без разметки, эмодзи и пояснений вне формата.',
+  'Соблюди формат строго:',
+  'Название: ...',
+  'Время: число минут',
+  'Калории: число на порцию',
+  'Белки: число граммов на порцию',
+  'Жиры: число граммов на порцию',
+  'Углеводы: число граммов на порцию',
+  'Шаги: 1. конкретное действие; 2. конкретное действие; 3. конкретное действие',
+].join('\n');
 
 const MIME = {
   '.html': 'text/html; charset=utf-8', '.css': 'text/css; charset=utf-8',
@@ -49,7 +70,20 @@ try {
 
 const RECIPES = DATA.recipes || [];
 const BY_ID = new Map(RECIPES.map((recipe) => [recipe.id, recipe]));
-const CATEGORIES = [...new Set(RECIPES.map((recipe) => recipe.category).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ru'));
+const HEALTHY_CATEGORY = 'Правильное питание';
+
+function healthyMatch(recipe) {
+  const calories = Number(recipe.nutrition?.calories);
+  if (!calories || calories > 320) return false;
+  if (recipe.category === 'Десерты' || recipe.category === 'Выпечка') return false;
+  const ingredients = (recipe.ingredients || []).map((item) => item.name || item).join(' ');
+  const text = norm(`${recipe.title || ''} ${(recipe.tags || []).join(' ')} ${ingredients} ${recipe.description || ''}`);
+  if (/жарен|фритюр|кляр|паниров|пицц|колбас|сосиск|кетчуп|майонез|фастфуд|чипс|шаурм|бургер|чебурек|свинин|копчен|сало|бекон|грудинк|жирн|торт|пончик|хворост|самса|пирог|штрудель|кекс|печенье|пряник|булоч|круассан/.test(text)) return false;
+  return /салат|суп|овощ|запеч|вар|паров|напар|диет|постн|полезн|творог|йогурт|каша|рыб|куриц|индейк|гречк|овсян|ягод|фрукт|кисель|компот|бульон|закуск/.test(text);
+}
+
+const CATEGORIES = [...new Set([...RECIPES.map((recipe) => recipe.category).filter(Boolean), HEALTHY_CATEGORY])]
+  .sort((a, b) => a.localeCompare(b, 'ru'));
 
 function norm(value) {
   return String(value || '').toLowerCase().replace(/ё/g, 'е').replace(/[^a-zа-я0-9]+/gi, ' ').trim();
@@ -81,7 +115,9 @@ function featured(recipe) {
 function listRecipes({ query = '', category = '', cuisine = '', method = '', offset = 0, limit = 24 } = {}) {
   const q = norm(query);
   let found = RECIPES.filter((recipe) => {
-    if (category && recipe.category !== category) return false;
+    if (category === HEALTHY_CATEGORY) {
+      if (!healthyMatch(recipe)) return false;
+    } else if (category && recipe.category !== category) return false;
     if (cuisine && recipe.cuisine !== cuisine) return false;
     if (method && !methodMatches(recipe, method)) return false;
     if (!q) return true;
@@ -246,12 +282,13 @@ function allowChat(ip) {
 }
 
 async function handleChat(req, res) {
-  if (!API_KEY) return sendJson(res, 503, { error: 'Ключ ИИ не настроен. Укажите ANTHROPIC_API_KEY в .env.' });
+  if (!API_KEY) return sendJson(res, 503, { error: 'Ключ ИИ не настроен. Укажите ZVENO_API_KEY в .env.' });
   if (!allowChat(req.socket.remoteAddress || 'unknown')) {
     return sendJson(res, 429, { error: 'Слишком много вопросов за минуту. Подождите немного.' });
   }
   let body;
   try { body = await readBody(req); } catch (error) { return sendJson(res, 400, { error: error.message }); }
+  const mode = body.mode === 'recipe' ? 'recipe' : 'chat';
   const messages = (body.messages || [])
     .filter((message) => message && (message.role === 'user' || message.role === 'assistant') && typeof message.content === 'string')
     .slice(-20)
@@ -259,49 +296,47 @@ async function handleChat(req, res) {
   if (messages.length === 0 || messages[messages.length - 1].role !== 'user') {
     return sendJson(res, 400, { error: 'Напишите вопрос Поварешке.' });
   }
-  let system = SYSTEM_PROMPT;
-  if (body.recipe && typeof body.recipe.title === 'string') {
+  let system = mode === 'recipe' ? RECIPE_PROMPT : SYSTEM_PROMPT;
+  if (mode === 'chat' && body.recipe && typeof body.recipe.title === 'string') {
     const ingredients = Array.isArray(body.recipe.ingredients)
       ? body.recipe.ingredients.slice(0, 30).map((item) => item.name).join(', ')
       : '';
     system += ` Сейчас открыт рецепт «${body.recipe.title.slice(0, 150)}». Ингредиенты: ${ingredients.slice(0, 1000)}. Учитывайте это, если вопрос относится к рецепту.`;
   }
-  const mode = body.mode === 'recipe' ? 'recipe' : 'chat';
-  const key = [mode, system, messages.map((message) => `${message.role}:${message.content}`).join('\n')].join('|');
+  const fullMessages = [{ role: 'system', content: system }, ...messages];
+  const key = [mode, fullMessages.map((message) => `${message.role}:${message.content}`).join('\n')].join('|');
   const cached = cacheGet(key);
   if (cached) return sendJson(res, 200, { text: cached, cached: true });
 
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 12000);
+  const timeout = setTimeout(() => controller.abort(), AI_TIMEOUT);
   try {
-    const response = await fetch(`${BASE_URL}/v1/messages`, {
+    const response = await fetch(`${BASE_URL}/chat/completions`, {
       method: 'POST',
       headers: {
-        'x-api-key': API_KEY,
-        'anthropic-version': '2023-06-01',
+        Authorization: `Bearer ${API_KEY}`,
         'content-type': 'application/json',
       },
       signal: controller.signal,
       body: JSON.stringify({
         model: MODEL,
-        max_tokens: mode === 'recipe' ? 520 : 280,
-        temperature: 0.2,
-        system,
-        messages,
+        max_tokens: mode === 'recipe' ? 6000 : 1200,
+        temperature: mode === 'recipe' ? 0.4 : 0.2,
+        messages: fullMessages,
       }),
     });
     const data = await response.json();
     if (!response.ok) {
-      const detail = data?.error?.message || response.statusText;
+      const detail = data?.error?.message || data?.message || response.statusText;
       return sendJson(res, 502, { error: `Поварешка пока не отвечает: ${String(detail).slice(0, 250)}` });
     }
-    const text = (data.content || []).filter((part) => part.type === 'text').map((part) => part.text).join('\n').trim();
+    const text = (data.choices || []).map((choice) => choice.message?.content || '').join('\n').trim();
     const answer = text || 'Попробуйте задать вопрос ещё раз.';
     cacheSet(key, answer);
     return sendJson(res, 200, { text: answer });
   } catch (error) {
     if (error && error.name === 'AbortError') {
-      return sendJson(res, 504, { error: 'Поварешка долго думает. Попробуйте ещё раз.' });
+      return sendJson(res, 504, { error: 'Поварешка не ответила вовремя. Попробуйте ещё раз.' });
     }
     return sendJson(res, 502, { error: 'Не удалось связаться с Поварешкой. Проверьте интернет и настройки.' });
   } finally {

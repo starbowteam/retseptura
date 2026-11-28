@@ -800,7 +800,7 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
 .skeleton-media { height: 74px; border-radius: 18px; background: #f1dfc9; }
 @keyframes shimmer { to { transform: translateX(100%); } }
 
-/* --- Управление на карточке: избранное, сравнение, порции --- */
+/* --- Управление на карточке: избранное и порции --- */
 .recipe-card { position: relative; }
 .card-main { display: block; width: 100%; padding: 0; text-align: left; background: none; }
 .card-tools { position: absolute; z-index: 4; top: 12px; right: 12px; display: flex; gap: 6px; }
@@ -861,45 +861,6 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
 .day-card b { display: block; font-size: 18px; }
 .day-card small { display: block; opacity: 0.88; font-size: 14px; margin-top: 2px; }
 .day-card span:last-child { margin-left: auto; font-size: 20px; }
-
-/* --- Сравнение рецептов --- */
-.compare-bar {
-  position: fixed;
-  z-index: 60;
-  left: 50%;
-  bottom: calc(86px + env(safe-area-inset-bottom));
-  transform: translateX(-50%) translateY(12px);
-  width: min(calc(100% - 28px), 492px);
-  padding: 12px;
-  border-radius: 20px;
-  background: rgba(59, 46, 36, 0.94);
-  color: #fff;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  box-shadow: 0 16px 34px rgba(59, 46, 36, 0.28);
-  opacity: 0;
-  pointer-events: none;
-  transition: opacity 0.24s ease, transform 0.24s ease;
-}
-.compare-bar.show { opacity: 1; transform: translateX(-50%) translateY(0); pointer-events: auto; }
-.compare-bar.hidden { display: none; }
-.compare-bar span { flex: 1; font-size: 14px; }
-.compare-bar button {
-  min-height: 40px;
-  padding: 0 14px;
-  border-radius: 14px;
-  background: #fff;
-  color: var(--cookie-dark);
-  font-size: 14px;
-  font-weight: 700;
-}
-.compare-bar .clear { background: rgba(255, 255, 255, 0.16); color: #fff; padding: 0 12px; }
-.compare-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.compare-col { padding: 14px; border-radius: 20px; background: #f7ead9; }
-.compare-col h4 { margin: 0 0 10px; font-size: 16px; line-height: 1.25; }
-.compare-col p { margin: 6px 0; font-size: 14px; color: #6f5d4d; }
-.compare-col b { color: var(--cookie-dark); font-size: 17px; }
 
 /* --- Общий модальный слой --- */
 .modal {
@@ -978,13 +939,8 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
 .cook-timer small { display: block; font-size: 13px; font-weight: 600; letter-spacing: 0; color: var(--muted); margin-top: 2px; }
 .cook-timer.running { animation: breathe 2s ease-in-out infinite; }
 @keyframes breathe { 0%, 100% { opacity: 1; } 50% { opacity: 0.72; } }
-.cook-presets { display: flex; gap: 8px; overflow-x: auto; padding: 10px 2px 4px; scrollbar-width: none; }
-.cook-presets::-webkit-scrollbar { display: none; }
-.cook-presets button { flex: 0 0 auto; min-height: 38px; padding: 0 13px; border-radius: 999px; background: rgba(255, 255, 255, 0.76); border: 1px solid var(--glass-border); color: #6f5d4d; font-size: 14px; font-weight: 600; }
-.cook-controls { display: grid; grid-template-columns: 1fr 1.5fr 1fr; gap: 10px; margin-top: 8px; }
-.cook-controls .btn { min-height: 58px; padding: 0 8px; font-size: 15px; }
-.cook-controls .btn i { font-size: 17px; }
-.cook-hint { margin: 10px 0 0; text-align: center; color: var(--muted); font-size: 13px; }
+.cook-timer-btn { min-height: 58px; margin-top: 8px; font-size: 16px; }
+.cook-timer-btn i { font-size: 18px; }
 .cook-finish {
   flex: 1;
   min-height: 0;

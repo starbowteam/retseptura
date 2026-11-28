@@ -66,7 +66,7 @@
         ...METHODS.map((method) => getJSON(`/data/recipes-${method}.json`)),
       ]);
       state.meta = meta || state.meta;
-      state.cards = (cards && cards.items) || [];
+      state.cards = shuffle((cards && cards.items) || []);
       METHODS.forEach((method, index) => {
         const items = ((groups[index] || {}).items) || [];
         state.full[method] = items;
@@ -94,6 +94,26 @@
 
   function featured(card) {
     return (Number(card.popularity) || 0) + (card.source === 'UniTools' ? 90000 : 0);
+  }
+
+  const HEALTHY_CATEGORY = 'Правильное питание';
+
+  function healthyMatch(card) {
+    const calories = Number(card.calories);
+    if (!calories || calories > 320) return false;
+    if (card.category === 'Десерты' || card.category === 'Выпечка') return false;
+    const text = norm(`${card.title || ''} ${(card.tags || []).join(' ')} ${(card.ing || []).join(' ')} ${card.desc || ''}`);
+    if (/жарен|фритюр|кляр|паниров|пицц|колбас|сосиск|кетчуп|майонез|фастфуд|чипс|шаурм|бургер|чебурек|свинин|копчен|сало|бекон|грудинк|жирн|торт|пончик|хворост|самса|пирог|штрудель|кекс|печенье|пряник|булоч|круассан/.test(text)) return false;
+    return /салат|суп|овощ|запеч|вар|паров|напар|диет|постн|полезн|творог|йогурт|каша|рыб|куриц|индейк|гречк|овсян|ягод|фрукт|кисель|компот|бульон|закуск/.test(text);
+  }
+
+  function shuffle(items) {
+    const list = Array.isArray(items) ? items.slice() : [];
+    for (let index = list.length - 1; index > 0; index -= 1) {
+      const other = Math.floor(Math.random() * (index + 1));
+      [list[index], list[other]] = [list[other], list[index]];
+    }
+    return list;
   }
 
   function dishMatch(dish, card) {
@@ -126,6 +146,9 @@
       if (season && !seasonMatch(card)) return false;
       if (favorites && !favorites.includes(card.id)) return false;
       if (history && !history.includes(card.id)) return false;
+      if (category === HEALTHY_CATEGORY) {
+        if (!healthyMatch(card)) return false;
+      } else if (category && card.category !== category) return false;
       if (cuisine && card.cuisine !== cuisine) return false;
       if (q) {
         const text = norm([
@@ -148,7 +171,8 @@
         if (aTime !== bTime) return aTime - bTime;
       }
       if (sort === 'az') return String(a.title).localeCompare(String(b.title), 'ru');
-      return featured(b) - featured(a) || String(a.title).localeCompare(String(b.title), 'ru');
+      /* Популярные рецепты идут в случайном порядке, который задаётся один раз при загрузке. */
+      return 0;
     });
 
     const start = Math.max(0, Math.min(Number(offset) || 0, found.length));
@@ -251,7 +275,7 @@
   }
 
   window.RecipeData = {
-    state, norm, load, getRecipe, filter, match, fullCard,
-    METHODS, METHOD_LABELS,
+    state, norm, load, getRecipe, filter, match, fullCard, healthyMatch,
+    METHODS, METHOD_LABELS, HEALTHY_CATEGORY,
   };
 })();
