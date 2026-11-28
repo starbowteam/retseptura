@@ -333,7 +333,7 @@ function serveStatic(req, res, pathname) {
   });
 }
 
-const server = http.createServer(async (req, res) => {
+const handler = async (req, res) => {
   const url = new URL(req.url, `http://${req.headers.host || 'localhost'}`);
   const pathname = url.pathname;
   try {
@@ -372,9 +372,14 @@ const server = http.createServer(async (req, res) => {
     console.error(error);
     return sendJson(res, 500, { error: 'Внутренняя ошибка сервера' });
   }
-});
+};
 
-server.listen(PORT, () => {
-  console.log(`Рецептура готова: http://localhost:${PORT}`);
-  console.log(`Рецептов: ${RECIPES.length}. Модель ИИ: ${MODEL}. Ключ: ${API_KEY ? 'настроен' : 'НЕ настроен'}`);
-});
+if (require.main === module) {
+  const server = http.createServer(handler);
+  server.listen(PORT, () => {
+    console.log(`Рецептура готова: http://localhost:${PORT}`);
+    console.log(`Рецептов: ${RECIPES.length}. Модель ИИ: ${MODEL}. Ключ: ${API_KEY ? 'настроен' : 'НЕ настроен'}`);
+  });
+}
+
+module.exports = handler;

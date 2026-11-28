@@ -22,10 +22,18 @@ const METHOD_LABELS = { pan: 'Сковорода', airfryer: 'Аэрогриль
 const METHOD_ICONS = { pan: 'fa-fire-burner', airfryer: 'fa-wind', pot: 'fa-kitchen-set', multicooker: 'fa-gear' };
 const METHOD_HINTS = { pan: 'Жарим', airfryer: 'Готовим воздухом', pot: 'Варим', multicooker: 'Томим' };
 const PHASE_LABELS = { prepare: 'Подготовка', cook: 'Готовка', finish: 'Подача' };
-const CATEGORY_ICONS = {
-  'Супы': 'fa-bowl-food', 'Салаты': 'fa-seedling', 'Завтраки': 'fa-egg', 'Выпечка': 'fa-bread-slice',
+const CATEGORY_ICONS = window.Icons?.CATEGORY_ICONS || {
+  'Супы': 'fa-bowl-food', 'Салаты': 'fa-leaf', 'Завтраки': 'fa-egg', 'Выпечка': 'fa-bread-slice',
   'Десерты': 'fa-cookie-bite', 'Мясо': 'fa-drumstick-bite', 'Рыба': 'fa-fish', 'Овощи': 'fa-carrot',
-  'Напитки': 'fa-mug-hot', 'Основное': 'fa-utensils', 'Свой рецепт': 'fa-wand-magic-sparkles',
+  'Напитки': 'fa-mug-hot', 'Основное': 'fa-plate-wheat', 'Свой рецепт': 'fa-wand-magic-sparkles',
+};
+const CATEGORY_CHIP_ICONS = {
+  'Все': 'fa-table-cells', 'Русская кухня': 'fa-bowl-food', 'Я смотрел(а)': 'fa-clock-rotate-left',
+  ...CATEGORY_ICONS,
+};
+const DISH_ICONS = {
+  soup: 'fa-bowl-food', porridge: 'fa-bowl-rice', casserole: 'fa-plate-wheat',
+  salad: 'fa-leaf', baking: 'fa-bread-slice',
 };
 const FALLBACK_CATEGORIES = ['Русская кухня', 'Завтраки', 'Супы', 'Салаты', 'Мясо', 'Выпечка', 'Десерты', 'Рыба', 'Овощи', 'Напитки', 'Основное'];
 const DISH_CHIPS = [['', 'Любое блюдо'], ['soup', 'Суп'], ['porridge', 'Каша'], ['casserole', 'Запеканка'], ['salad', 'Салат'], ['baking', 'Выпечка']];
@@ -86,12 +94,18 @@ const state = {
   pendingServings: null,
   cook: {
     active: false, recipe: null, index: 0, done: [], remaining: 0,
-    running: false, timer: null, wake: null, preset: '',
+    running: false, timer: null, wake: null, preset: '', finished: false,
   },
 };
 
 function iconFor(recipe) {
-  return recipe?.icon || CATEGORY_ICONS[recipe?.category] || 'fa-bowl-food';
+  if (window.Icons?.recipeIcon) return window.Icons.recipeIcon(recipe);
+  return recipe?.icon || CATEGORY_ICONS[recipe?.category] || 'fa-plate-wheat';
+}
+
+function stepIconFor(step, index, method) {
+  if (window.Icons?.stepIcon) return window.Icons.stepIcon(step, index, method);
+  return METHOD_ICONS[method] || 'fa-utensil-spoon';
 }
 
 function imgError(element) {
@@ -263,19 +277,19 @@ function openFilters() {
     <div class="filter-group">
       <h4><i class="fa-solid fa-clock-four" aria-hidden="true"></i>Время приготовления</h4>
       <div class="chips chips-small">
-        ${TIME_CHIPS.map(([value, name]) => `<button class="chip ${state.maxMinutes === value ? 'active' : ''}" type="button" data-action="set-time" data-value="${value}">${esc(name)}</button>`).join('')}
+        ${TIME_CHIPS.map(([value, name]) => `<button class="chip ${state.maxMinutes === value ? 'active' : ''}" type="button" data-action="set-time" data-value="${value}"><i class="fa-solid ${value ? 'fa-stopwatch' : 'fa-clock-four'}" aria-hidden="true"></i>${esc(name)}</button>`).join('')}
       </div>
     </div>
     <div class="filter-group">
       <h4><i class="fa-solid fa-fire" aria-hidden="true"></i>Калорийность</h4>
       <div class="chips chips-small">
-        ${CALORIE_CHIPS.map(([value, name]) => `<button class="chip ${state.maxCalories === value ? 'active' : ''}" type="button" data-action="set-calories" data-value="${value}">${esc(name)}</button>`).join('')}
+        ${CALORIE_CHIPS.map(([value, name]) => `<button class="chip ${state.maxCalories === value ? 'active' : ''}" type="button" data-action="set-calories" data-value="${value}"><i class="fa-solid ${value ? 'fa-fire' : 'fa-weight-scale'}" aria-hidden="true"></i>${esc(name)}</button>`).join('')}
       </div>
     </div>
     <div class="filter-group">
       <h4><i class="fa-solid fa-bowl-food" aria-hidden="true"></i>Что готовим</h4>
       <div class="chips chips-small">
-        ${DISH_CHIPS.map(([value, name]) => `<button class="chip ${state.dish === value ? 'active' : ''}" type="button" data-action="set-dish" data-value="${attr(value)}">${esc(name)}</button>`).join('')}
+        ${DISH_CHIPS.map(([value, name]) => `<button class="chip ${state.dish === value ? 'active' : ''}" type="button" data-action="set-dish" data-value="${attr(value)}">${value ? `<i class="fa-solid ${DISH_ICONS[value]}" aria-hidden="true"></i>` : ''}${esc(name)}</button>`).join('')}
       </div>
     </div>
     <div class="filter-group">
@@ -302,7 +316,7 @@ function renderRecipes() {
       ${state.query ? '<button class="clear" type="button" data-action="clear-search" aria-label="Очистить поиск"><i class="fa-solid fa-xmark"></i></button>' : ''}
       ${filterButton()}
     </div>
-    ${favorites ? '' : `<div class="chips">${categories.map((category) => `<button class="chip ${state.category === category ? 'active' : ''}" type="button" data-action="set-category" data-value="${attr(category)}">${esc(category)}</button>`).join('')}</div>`}
+    ${favorites ? '' : `<div class="chips">${categories.map((category) => `<button class="chip ${state.category === category ? 'active' : ''}" type="button" data-action="set-category" data-value="${attr(category)}"><i class="fa-solid ${CATEGORY_CHIP_ICONS[category] || 'fa-utensils'}" aria-hidden="true"></i>${esc(category)}</button>`).join('')}</div>`}
     <h2 class="section-title">${favorites ? 'Избранное' : state.category === 'Я смотрел(а)' ? 'Я смотрел(а)' : state.query ? 'Найденные рецепты' : 'Популярные рецепты'}</h2>
     <p class="section-sub">${favorites
       ? (state.favorites.length ? `Рецептов в избранном: ${state.favorites.length}.` : 'Пока ничего не добавлено. Нажмите на сердечко у рецепта.')
@@ -466,7 +480,7 @@ function showRecipe(recipe) {
         <span><i class="fa-solid fa-signal"></i>${esc(recipe.difficulty || 'Просто')}</span>
       </div>
       ${renderTimeSummary()}
-      <button class="btn btn-primary btn-block" type="button" data-action="start-cook" style="margin-bottom:16px"><i class="fa-solid fa-list-check"></i>Готовить по шагам</button>
+      <button class="btn btn-primary btn-block" type="button" data-action="start-cook" style="margin-bottom:16px"><i class="fa-solid fa-list-check"></i>Готовить вместе</button>
       <div class="block">
         <h3 class="block-title" id="nutrition-title">КБЖУ на ${state.detailServings} порц.</h3>
         <div class="nutrition" id="nutrition-values">${renderNutrition()}</div>
@@ -491,7 +505,7 @@ function showRecipe(recipe) {
         <h3 class="block-title">Как готовить</h3>
         ${(recipe.steps || []).map((step, index) => {
           const phase = recipe.stepPhases?.[index] || 'cook';
-          const icon = recipe.stepIcons?.[index] || 'fa-utensils';
+          const icon = recipe.stepIcons?.[index] || stepIconFor(step, index, recipe.primaryMethod || recipe.method);
           const minutes = recipe.stepMinutes?.[index];
           return `<div class="step-row">
             <div class="step-num"><i class="fa-solid ${icon}" aria-hidden="true"></i></div>
@@ -580,6 +594,7 @@ function openCook(recipe) {
   if (cook.index >= recipe.steps.length) cook.index = recipe.steps.length - 1;
   cook.remaining = cookMinutes(cook.index) * 60;
   cook.preset = '';
+  cook.finished = false;
   stopCookTimer();
   cook.active = true;
   $('#cook').classList.remove('hidden');
@@ -600,10 +615,11 @@ function closeCook() {
 function renderCook() {
   const cook = state.cook;
   if (!cook.active || !cook.recipe) return;
+  if (cook.finished) { renderCookFinish(); return; }
   const steps = cook.recipe.steps || [];
   const step = steps[cook.index] || '';
   const phase = cook.recipe.stepPhases?.[cook.index] || 'cook';
-  const icon = cook.recipe.stepIcons?.[cook.index] || 'fa-utensils';
+  const icon = cook.recipe.stepIcons?.[cook.index] || stepIconFor(step, cook.index, cook.recipe.primaryMethod || cook.recipe.method);
   const percent = Math.round((cook.index / Math.max(1, steps.length)) * 100);
   const minutes = cookMinutes(cook.index);
   $('#cook').innerHTML = `<div class="cook-head">
@@ -628,9 +644,74 @@ function renderCook() {
   <div class="cook-controls">
     <button class="btn btn-secondary" type="button" data-action="cook-prev" ${cook.index === 0 ? 'disabled' : ''}><i class="fa-solid fa-angles-left"></i>Назад</button>
     <button class="btn btn-primary" type="button" data-action="cook-timer"><i class="fa-solid ${cook.running ? 'fa-pause' : 'fa-play'}"></i>${cook.running ? 'Пауза' : cook.remaining > 0 ? 'Вперёд' : 'Таймер'}</button>
-    <button class="btn btn-secondary" type="button" data-action="cook-next" ${cook.index === steps.length - 1 ? 'disabled' : ''}>Дальше<i class="fa-solid fa-angles-right"></i></button>
+    <button class="btn ${cook.index === steps.length - 1 ? 'btn-primary' : 'btn-secondary'}" type="button" data-action="cook-next">${cook.index === steps.length - 1 ? 'Готово!<i class="fa-solid fa-check"></i>' : 'Дальше<i class="fa-solid fa-angles-right"></i>'}</button>
   </div>
   <p class="cook-hint">Свайп влево — следующий шаг, вправо — предыдущий. Экран не гаснет, пока открыт режим готовки.</p>`;
+}
+
+const COOK_PRAISE = [
+  'Готово! Вы довели дело до конца — это замечательно.',
+  'Отличная работа! Блюдо готово и ждёт на столе.',
+  'Получилось! Спасибо за ваше терпение и труд.',
+  'Вы справились! Теперь можно угощаться.',
+];
+
+function finishCook() {
+  const cook = state.cook;
+  if (!cook.recipe || cook.finished) return;
+  cook.done = (cook.recipe.steps || []).map((_, index) => index);
+  save(`retseptura:cook:${cook.recipe.id}`, cook.done);
+  stopCookTimer();
+  releaseWake();
+  try { navigator.vibrate?.([120, 60, 180]); } catch { /* нет вибрации */ }
+  cook.finished = true;
+  renderCook();
+}
+
+function cookAgain() {
+  const cook = state.cook;
+  if (!cook.recipe) return;
+  save(`retseptura:cook:${cook.recipe.id}`, []);
+  cook.done = [];
+  cook.index = 0;
+  cook.remaining = cookMinutes(0) * 60;
+  cook.preset = '';
+  cook.finished = false;
+  stopCookTimer();
+  requestWake();
+  renderCook();
+}
+
+function renderCookFinish() {
+  const cook = state.cook;
+  const recipe = cook.recipe;
+  const steps = recipe.steps || [];
+  const nutrition = recipe.nutrition || {};
+  const cookedMinutes = (recipe.stepMinutes || []).reduce((total, value) => total + (Number(value) || 0), 0) || Number(recipe.minutes) || 0;
+  const praise = COOK_PRAISE[(window.Icons?.hash || ((value) => String(value || '').length))(recipe.id) % COOK_PRAISE.length];
+  const nutritionText = nutrition.calories
+    ? `КБЖУ на порцию: ${esc(nutrition.calories)} ккал · белки ${esc(nutrition.protein || '—')} г · жиры ${esc(nutrition.fat || '—')} г · углеводы ${esc(nutrition.carbs || '—')} г.`
+    : '';
+  $('#cook').innerHTML = `<div class="cook-finish">
+    <div class="finish-icon"><i class="fa-solid ${iconFor(recipe)}" aria-hidden="true"></i></div>
+    <div class="finish-kicker">Готовить вместе</div>
+    <h2>Вот и всё — получилось!</h2>
+    <p class="finish-praise">${esc(praise)}</p>
+    <div class="finish-card">
+      <div class="finish-title">${esc(recipe.title)}</div>
+      <div class="finish-stats">
+        <span><i class="fa-solid fa-clock-four" aria-hidden="true"></i>${esc(cookedMinutes)} мин</span>
+        <span><i class="fa-solid fa-utensils" aria-hidden="true"></i>${esc(recipe.servings || '—')} порц.</span>
+        <span><i class="fa-solid fa-list-check" aria-hidden="true"></i>${steps.length} шаг${steps.length === 1 ? '' : steps.length < 5 ? 'а' : 'ов'}</span>
+      </div>
+      ${nutritionText ? `<p class="finish-nutrition">${nutritionText}</p>` : ''}
+    </div>
+    <div class="finish-actions">
+      <button class="btn btn-primary btn-block" type="button" data-action="cook-again"><i class="fa-solid fa-rotate"></i>Готовить ещё раз</button>
+      <button class="btn btn-secondary btn-block" type="button" data-action="cook-to-recipe"><i class="fa-solid fa-book-open"></i>Вернуться к рецепту</button>
+      <button class="finish-close" type="button" data-action="cook-close">Закрыть</button>
+    </div>
+  </div>`;
 }
 
 function updateCookTimer() {
@@ -660,6 +741,8 @@ function cookGo(delta) {
   const cook = state.cook;
   if (!cook.active || !cook.recipe) return;
   const steps = cook.recipe.steps || [];
+  if (cook.finished) return;
+  if (delta > 0 && cook.index >= steps.length - 1) { finishCook(); return; }
   const next = Math.max(0, Math.min(steps.length - 1, cook.index + delta));
   if (delta > 0 && !cook.done.includes(cook.index)) cook.done.push(cook.index);
   save(`retseptura:cook:${cook.recipe.id}`, cook.done);
@@ -862,12 +945,13 @@ function buildGeneratedRecipe(ai, usedAI) {
     fat: Number(ai.nutrition?.fat) || fallbackNutrition.fat,
     carbs: Number(ai.nutrition?.carbs) || fallbackNutrition.carbs,
   };
+  const stepIcons = steps.map((step, index) => stepIconFor(step, index, state.method));
   return {
     id: `ai-${Date.now()}`,
     title: ai.title || `Рецепт из ${names.slice(0, 2).join(' и ')}`,
     description: 'Придумано Поварешкой только из выбранных вами продуктов.',
     image: null,
-    icon: 'fa-wand-magic-sparkles',
+    icon: iconFor({ title: ai.title || names.join(' '), ingredients: names, category: 'Свой рецепт' }),
     category: 'Свой рецепт',
     cuisine: null,
     minutes,
@@ -877,7 +961,7 @@ function buildGeneratedRecipe(ai, usedAI) {
     steps,
     stepMinutes: steps.map(() => Math.max(3, Math.round(minutes / count))),
     stepPhases: steps.map((_, index) => index === 0 ? 'prepare' : index === count - 1 ? 'finish' : 'cook'),
-    stepIcons: steps.map((_, index) => index === 0 ? 'fa-utensils' : (METHOD_ICONS[state.method] || 'fa-kitchen-set')),
+    stepIcons,
     nutrition,
     nutritionBasis: 'portion',
     source: 'Поварешка',
@@ -967,7 +1051,7 @@ function renderMatchesStep() {
   $('#view').innerHTML = `${stepsLine(3)}
     <button class="btn btn-secondary" type="button" data-action="mine-step" data-step="2"><i class="fa-solid fa-arrow-left"></i>Изменить настройки</button>
     ${state.generated ? `<button class="day-card" type="button" data-action="open-generated">
-      <i class="fa-solid fa-wand-magic-sparkles" aria-hidden="true"></i>
+      <i class="fa-solid ${iconFor(state.generated)}" aria-hidden="true"></i>
       <span><b>${esc(state.generated.title)}</b><small>Новый рецепт только из ваших продуктов · ${state.generated.usedAI ? 'Поварешка' : 'Без сети'}</small></span>
       <span><i class="fa-solid fa-arrow-right" aria-hidden="true"></i></span>
     </button>` : ''}
@@ -1250,6 +1334,14 @@ document.addEventListener('click', async (event) => {
     case 'cook-close': closeCook(); break;
     case 'cook-prev': cookGo(-1); break;
     case 'cook-next': cookGo(1); break;
+    case 'cook-finish': finishCook(); break;
+    case 'cook-again': cookAgain(); break;
+    case 'cook-to-recipe': {
+      const recipe = state.cook.recipe;
+      closeCook();
+      if (recipe) showRecipe(recipe);
+      break;
+    }
     case 'cook-timer': if (state.cook.running) { stopCookTimer(); renderCook(); } else startCookTimer(); break;
     case 'cook-reset': stopCookTimer(); state.cook.remaining = cookMinutes(state.cook.index) * 60; state.cook.preset = ''; renderCook(); break;
     case 'cook-preset':

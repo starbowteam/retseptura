@@ -200,6 +200,8 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
   font-weight: 600;
   box-shadow: var(--shadow-soft);
 }
+.chips > .chip { display: inline-flex; align-items: center; gap: 7px; }
+.chips > .chip i { font-size: 14px; opacity: 0.85; }
 .chip.active {
   color: #fff;
   border-color: transparent;
@@ -983,6 +985,58 @@ button:focus-visible, input:focus-visible, textarea:focus-visible {
 .cook-controls .btn { min-height: 58px; padding: 0 8px; font-size: 15px; }
 .cook-controls .btn i { font-size: 17px; }
 .cook-hint { margin: 10px 0 0; text-align: center; color: var(--muted); font-size: 13px; }
+.cook-finish {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 4px 0 12px;
+  animation: fade 0.28s ease both;
+}
+.finish-icon {
+  width: 108px;
+  height: 108px;
+  border-radius: 34px;
+  display: grid;
+  place-items: center;
+  background: linear-gradient(145deg, #f6e3cd, #e8d0b3);
+  color: var(--cookie-dark);
+  font-size: 54px;
+  box-shadow: 0 14px 30px rgba(169, 110, 69, 0.18);
+  animation: fab-in 0.45s cubic-bezier(0.22, 0.68, 0.32, 1) both;
+}
+.finish-kicker { margin-top: 18px; color: var(--cookie-dark); font-size: 13px; font-weight: 800; letter-spacing: 1.4px; text-transform: uppercase; }
+.cook-finish h2 { margin: 8px 0 0; font-size: clamp(25px, 6.5vw, 34px); line-height: 1.2; letter-spacing: -0.6px; }
+.finish-praise { margin: 10px 0 0; color: var(--muted); font-size: 16px; line-height: 1.45; max-width: 420px; }
+.finish-card {
+  width: 100%;
+  max-width: 420px;
+  margin-top: 22px;
+  padding: 16px;
+  border-radius: 22px;
+  background: rgba(255, 255, 255, 0.76);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--shadow-soft);
+}
+.finish-title { font-size: 19px; font-weight: 800; line-height: 1.3; }
+.finish-stats { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.finish-stats span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 11px;
+  border-radius: 999px;
+  background: #f7eddf;
+  color: #6f5d4d;
+  font-size: 13px;
+  font-weight: 700;
+}
+.finish-nutrition { margin: 12px 0 0; color: var(--muted); font-size: 13px; line-height: 1.4; }
+.finish-actions { width: 100%; max-width: 420px; margin-top: 18px; display: grid; gap: 10px; }
+.finish-close { min-height: 44px; border: 0; background: transparent; color: var(--cookie-dark); font-size: 15px; font-weight: 700; }
 
 @media (min-width: 560px) {
   .modal { align-items: center; }
